@@ -83,15 +83,3 @@ The application supplies retrieved context, instructs the model to stay within t
 | SQLite | Simple local chat persistence | Limited fit for concurrent multi-user production systems |
 | Overlapping chunks | Preserves nearby context | Increases index size and duplicate retrieval risk |
 | Conditional abstention | Avoids generating when retrieval returns no useful context | Retrieval can miss relevant passages, causing false abstentions |
-
-## Honest resume wording
-
-**AI Document Intelligence Assistant | Python, FastAPI, React, Supabase, PostgreSQL/pgvector, ChromaDB, LangChain, LangGraph, Ollama**
-- Built a PDF question-answering application using FastAPI, React, ChromaDB, LangChain, LangGraph and a locally hosted Qwen model; implemented PDF extraction, overlapping chunking, hybrid retrieval and context-aware answer/abstention.
-- Integrated Supabase email/password authentication with FastAPI JWT verification using JWKS; protected document endpoints and enforced local document-owner checks.
-- Designed and applied PostgreSQL schema migrations with row-level security, a private Supabase Storage bucket, 768-dimensional pgvector embeddings and a cosine-similarity search RPC.
-- Added automated backend security/API tests and GitHub Actions CI for backend tests, frontend lint/build and Docker image build.
-
-**Be precise in interviews:** Supabase auth and database schema/search RPC are implemented, but the active PDF/vector/chat pipeline still uses local files, ChromaDB and SQLite. Do not claim cloud file storage or cloud RAG is complete yet.
-
-Only use these bullets if you can explain each part and the corresponding code during an interview.
