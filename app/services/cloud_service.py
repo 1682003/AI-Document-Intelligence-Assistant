@@ -233,7 +233,7 @@ class GeminiEmbeddingClient:
         try:
             response = httpx.post(
                 url,
-                params={"key": self.api_key},
+                headers={"x-goog-api-key": self.api_key},
                 json={
                     "model": f"models/{self.model}",
                     "content": {"parts": [{"text": text}]},
@@ -338,3 +338,49 @@ class GeminiGenerationClient:
         if not answer.strip():
             raise CloudServiceError("Gemini returned an empty answer")
         return answer.strip()
+
+
+    def embed_many(
+        self, texts: list[str], task_type: str = "RETRIEVAL_DOCUMENT"
+    ) -> list[list[float]]:
+        """Embed multiple chunks in one provider request to reduce round trips."""
+        if not texts or any(not isinstance(item, str) or not item.strip() for item in texts):
+            raise CloudServiceError("Embedding texts must be non-empty")
+        vectors: list[list[float]] = []
+        # Keep batches conservative to bound request size and provider load.
+        for offset in range(0, len(texts), 64):
+            batch = texts[offset:offset + 64]
+            url = (
+                "https://generativelanguage.googleapis.com/v1beta/models/"
+                f"{quote(self.model, safe='')}:batchEmbedContents"
+            )
+            requests = [{
+                "model": f"models/{self.model}",
+                "content": {"parts": [{"text": item}]},
+                "taskType": task_type,
+                "outputDimensionality": 768,
+            } for item in batch]
+            try:
+                response = httpx.post(
+                    url,
+                    headers={"x-goog-api-key": self.api_key},
+                    json={"requests": requests},
+                    timeout=60.0,
+                )
+            except httpx.HTTPError as exc:
+                raise CloudServiceError("Could not connect to Gemini embeddings") from exc
+            if response.status_code >= 400:
+                raise CloudServiceError(
+                    f"Gemini batch embedding request failed ({response.status_code}): "
+                    f"{response.text[:500]}"
+                )
+            try:
+                batch_vectors = [
+                    item["values"] for item in response.json()["embeddings"]
+                ]
+            except (ValueError, KeyError, TypeError) as exc:
+                raise CloudServiceError("Gemini returned an invalid batch embedding response") from exc
+            if len(batch_vectors) != len(batch) or any(len(vector) != 768 for vector in batch_vectors):
+                raise CloudServiceError("Gemini batch embedding dimensions/count did not match")
+            vectors.extend([[float(value) for value in vector] for vector in batch_vectors])
+        return vectors
