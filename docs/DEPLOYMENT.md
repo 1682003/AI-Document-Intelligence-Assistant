@@ -28,6 +28,14 @@ Copy `.env.example` to `.env` for local development and adjust values for the en
 
 The Docker image stores all user data under `/app/data`. Mount a durable volume at that exact path. If the service filesystem is ephemeral, uploaded files, vectors and chat history can be lost on restart or redeploy.
 
+## Cloud deployment configuration
+
+A Render Blueprint is provided in `render.yaml`. It selects the Supabase backend and installs the lightweight `requirements-cloud.txt` runtime rather than the local ChromaDB/Ollama stack. In Render, create a new Blueprint from this repository and enter the requested secret values in the dashboard; never commit them.
+
+Set `CORS_ALLOWED_ORIGINS` to the exact deployed Vercel HTTPS origin after the frontend project has been created. Set `VITE_API_BASE_URL` in Vercel to the Render service HTTPS origin, `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to the Supabase project URL and publishable/anon key, and `VITE_DOCUMIND_MODE=supabase`. Set the backend `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `GEMINI_API_KEY`, and `DOCUMIND_DATA_BACKEND=supabase` in Render.
+
+Render's free web service may sleep when idle; its filesystem is ephemeral, but cloud mode stores PDFs and application data in Supabase. Gemini free-tier access and quotas depend on Google's current project eligibility and can change; do not enable billing if maintaining a zero-cost setup is required.
+
 ## Build the backend image
 
 ```powershell
