@@ -497,9 +497,22 @@ def chunk_document(document_id: str, user: dict = Depends(get_current_user)):
 @app.post("/api/documents/{document_id}/index")
 def index_document(document_id: str, user: dict = Depends(get_current_user)):
     document_id = validate_document_id(document_id)
-    require_document_owner(document_id, user['user_id'], user)
+    metadata = require_document_owner(document_id, user['user_id'], user)
 
     try:
+        if cloud_mode():
+            total_chunks = int(metadata.get("total_chunks") or 0)
+            if total_chunks < 1:
+                raise ValueError("Create document chunks before indexing")
+            cloud_client(user).update_document(document_id, {"status": "indexed"})
+            return {
+                "document_id": document_id,
+                "total_chunks_indexed": total_chunks,
+                "vector_database": "Supabase pgvector",
+                "embedding_model": os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001"),
+                "status": "indexed",
+            }
+
         result = index_document_chunks(document_id)
 
         metadata_path = DOCUMENT_DIR / f"{document_id}.meta.json"
