@@ -311,7 +311,7 @@ class GeminiGenerationClient:
     def __init__(self, api_key: str | None = None, model: str | None = None):
         self.api_key = (api_key or os.getenv("GEMINI_API_KEY", "")).strip()
         self.model = model or os.getenv(
-            "GEMINI_GENERATION_MODEL", "gemini-2.5-flash-lite"
+            "GEMINI_GENERATION_MODEL", "gemini-3.5-flash-lite"
         )
         if not self.api_key:
             raise CloudServiceError("GEMINI_API_KEY is not configured")
