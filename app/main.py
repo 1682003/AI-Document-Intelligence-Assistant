@@ -545,6 +545,31 @@ def search_document(document_id: str, request: SearchRequest, user: dict = Depen
     require_document_owner(document_id, user['user_id'], user)
 
     try:
+        if cloud_mode():
+            embedding = GeminiEmbeddingClient().embed(
+                request.query, task_type="RETRIEVAL_QUERY"
+            )
+            matches = cloud_client(user).search_chunks(
+                embedding, document_id=document_id, top_k=request.top_k
+            )
+            return {
+                "document_id": document_id,
+                "query": request.query,
+                "total_matches": len(matches),
+                "search_method": "supabase_pgvector",
+                "matches": [{
+                    "id": match.get("chunk_id"),
+                    "text": match.get("content"),
+                    "metadata": {
+                        "chunk_number": match.get("chunk_number"),
+                        "section": match.get("section"),
+                        "start_index": match.get("start_index"),
+                        "end_index": match.get("end_index"),
+                    },
+                    "relevance_score": match.get("similarity"),
+                } for match in matches],
+            }
+
         return search_document_chunks(
             document_id=document_id,
             query=request.query,
