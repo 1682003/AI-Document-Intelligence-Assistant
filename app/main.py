@@ -1,6 +1,7 @@
 import json
 import logging
 import os
+from io import BytesIO
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -9,10 +10,14 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
+from pypdf import PdfReader
 
 from app.security import AuthenticationError, verify_supabase_access_token
 
 from app.services.document_service import extract_pdf_text
+from app.services.chunking_service import split_text_into_chunks
+from app.services.cloud_service import CloudServiceError, GeminiEmbeddingClient, SupabaseUserClient
+from app.services.cloud_rag_service import answer_cloud_document_question
 from app.services.chunking_service import process_document_chunks
 from app.services.vector_service import (
     index_document_chunks,
@@ -70,7 +75,54 @@ def get_current_user(credentials: HTTPAuthorizationCredentials | None = Depends(
         raise HTTPException(status_code=401, detail="Invalid or expired access token", headers={"WWW-Authenticate": "Bearer"})
 
 
-def require_document_owner(document_id: str, user_id: str) -> dict:
+def cloud_mode() -> bool:
+    return os.getenv("DOCUMIND_DATA_BACKEND", "local").strip().lower() == "supabase"
+
+
+def cloud_client(user: dict) -> SupabaseUserClient:
+    return SupabaseUserClient(user["access_token"])
+
+
+def cloud_pdf_text(content: bytes) -> dict:
+    try:
+        reader = PdfReader(BytesIO(content))
+        if reader.is_encrypted:
+            raise ValueError("Encrypted PDFs are not supported yet")
+        pages = [
+            {"page_number": number, "text": (page.extract_text() or "").strip()}
+            for number, page in enumerate(reader.pages, start=1)
+        ]
+        full_text = "\n\n".join(
+            f"--- Page {page['page_number']} ---\n{page['text']}"
+            for page in pages if page["text"]
+        )
+        if not full_text.strip():
+            raise ValueError("No extractable text found. This PDF may be scanned or image-only.")
+        return {
+            "total_pages": len(reader.pages),
+            "pages_with_text": sum(bool(page["text"]) for page in pages),
+            "total_characters": len(full_text),
+            "extracted_text": full_text,
+        }
+    except ValueError:
+        raise
+    except Exception as exc:
+        raise ValueError(f"Could not read PDF: {exc}") from exc
+
+
+def require_document_owner(document_id: str, user_id: str, user: dict | None = None) -> dict:
+    if cloud_mode():
+        if user is None:
+            raise HTTPException(status_code=404, detail="Document not found")
+        try:
+            metadata = cloud_client(user).get_document(document_id)
+        except CloudServiceError:
+            logger.exception("Cloud document ownership lookup failed")
+            raise HTTPException(status_code=502, detail="Cloud document lookup failed")
+        if not metadata or metadata.get("user_id") != user_id:
+            raise HTTPException(status_code=404, detail="Document not found")
+        return metadata
+
     metadata_path = DOCUMENT_DIR / f"{document_id}.meta.json"
     pdf_path = DOCUMENT_DIR / f"{document_id}.pdf"
     if not pdf_path.is_file() or not metadata_path.is_file():
