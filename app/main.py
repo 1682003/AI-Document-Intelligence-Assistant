@@ -192,6 +192,23 @@ def health_check():
 
 @app.get("/api/documents")
 def list_documents(user: dict = Depends(get_current_user)):
+    if cloud_mode():
+        try:
+            rows = cloud_client(user).list_documents()
+            documents = [{
+                "document_id": row["id"],
+                "filename": row["original_filename"],
+                "file_size_bytes": row["file_size_bytes"],
+                "extracted": row.get("status") in ("processing", "indexed"),
+                "chunked": (row.get("total_chunks") or 0) > 0,
+                "indexed": row.get("status") == "indexed",
+                "uploaded_at": row.get("created_at"),
+            } for row in rows]
+            return {"total_documents": len(documents), "documents": documents}
+        except CloudServiceError:
+            logger.exception("Cloud document listing failed")
+            raise HTTPException(status_code=502, detail="Cloud document listing failed")
+
     documents = []
 
     for pdf_path in DOCUMENT_DIR.glob("*.pdf"):
@@ -301,7 +318,7 @@ async def upload_document(file: UploadFile = File(...), user: dict = Depends(get
 @app.delete("/api/documents/{document_id}")
 def remove_document(document_id: str, user: dict = Depends(get_current_user)):
     document_id = validate_document_id(document_id)
-    require_document_owner(document_id, user['user_id'])
+    require_document_owner(document_id, user['user_id'], user)
 
     pdf_path = DOCUMENT_DIR / f"{document_id}.pdf"
 
@@ -340,7 +357,7 @@ def remove_document(document_id: str, user: dict = Depends(get_current_user)):
 @app.post("/api/documents/{document_id}/extract")
 def extract_document(document_id: str, user: dict = Depends(get_current_user)):
     document_id = validate_document_id(document_id)
-    require_document_owner(document_id, user['user_id'])
+    require_document_owner(document_id, user['user_id'], user)
 
     try:
         result = extract_pdf_text(document_id)
@@ -365,7 +382,7 @@ def extract_document(document_id: str, user: dict = Depends(get_current_user)):
 @app.post("/api/documents/{document_id}/chunk")
 def chunk_document(document_id: str, user: dict = Depends(get_current_user)):
     document_id = validate_document_id(document_id)
-    require_document_owner(document_id, user['user_id'])
+    require_document_owner(document_id, user['user_id'], user)
 
     try:
         result = process_document_chunks(document_id)
@@ -391,7 +408,7 @@ def chunk_document(document_id: str, user: dict = Depends(get_current_user)):
 @app.post("/api/documents/{document_id}/index")
 def index_document(document_id: str, user: dict = Depends(get_current_user)):
     document_id = validate_document_id(document_id)
-    require_document_owner(document_id, user['user_id'])
+    require_document_owner(document_id, user['user_id'], user)
 
     try:
         result = index_document_chunks(document_id)
@@ -423,7 +440,7 @@ def index_document(document_id: str, user: dict = Depends(get_current_user)):
 @app.post("/api/documents/{document_id}/search")
 def search_document(document_id: str, request: SearchRequest, user: dict = Depends(get_current_user)):
     document_id = validate_document_id(document_id)
-    require_document_owner(document_id, user['user_id'])
+    require_document_owner(document_id, user['user_id'], user)
 
     try:
         return search_document_chunks(
@@ -445,7 +462,7 @@ def search_document(document_id: str, request: SearchRequest, user: dict = Depen
 @app.post("/api/documents/{document_id}/chat")
 def chat_with_document(document_id: str, request: ChatRequest, user: dict = Depends(get_current_user)):
     document_id = validate_document_id(document_id)
-    require_document_owner(document_id, user['user_id'])
+    require_document_owner(document_id, user['user_id'], user)
 
     session_id = request.session_id or str(uuid4())
     session_id = validate_session_id(session_id)
@@ -489,7 +506,7 @@ def chat_with_document(document_id: str, request: ChatRequest, user: dict = Depe
 @app.delete("/api/documents/{document_id}/sessions/{session_id}")
 def reset_conversation(document_id: str, session_id: str, user: dict = Depends(get_current_user)):
     document_id = validate_document_id(document_id)
-    require_document_owner(document_id, user['user_id'])
+    require_document_owner(document_id, user['user_id'], user)
     session_id = validate_session_id(session_id)
 
     deleted = clear_history(session_id, document_id)
