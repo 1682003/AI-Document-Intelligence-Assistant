@@ -4,7 +4,7 @@
 
 The repository now includes a configurable backend Docker image and environment-driven service URLs and data paths. **The application is not yet publicly deployed and is not safe to expose as a multi-user public service.**
 
-The current API has no authentication or per-user document authorization. Anyone who can reach it can list, upload, query and delete documents. Do not deploy this API to a public internet endpoint until access control is implemented and tested.
+Supabase signup/login and JWT verification are implemented. All `/api/documents` routes require a verified bearer token, and local document operations check the authenticated owner. Supabase migrations also define owner-scoped RLS policies and a private Storage bucket. However, the running API still stores PDFs, vectors and conversations locally; cloud persistence is not wired in. Do not treat this as production-ready or deploy it publicly yet.
 
 ## Configuration
 
@@ -19,6 +19,7 @@ Copy `.env.example` to `.env` for local development and adjust values for the en
 - `OLLAMA_MODEL`: model name available on that endpoint.
 - `MAX_FILE_SIZE_MB`: upload limit in MiB.
 - `LOG_LEVEL`: backend log level.
+- `SUPABASE_URL`: project URL used by the backend JWT verifier.
 
 The Docker image stores all user data under `/app/data`. Mount a durable volume at that exact path. If the service filesystem is ephemeral, uploaded files, vectors and chat history can be lost on restart or redeploy.
 
@@ -54,18 +55,19 @@ npm run build
 
 For a hosted frontend, use the backend's HTTPS origin as `VITE_API_BASE_URL` and add the frontend's exact HTTPS origin to `CORS_ALLOWED_ORIGINS`.
 
-## Public deployment blockers
+## Remaining public deployment blockers
 
-Before exposing the service publicly, implement and verify:
+Implemented: Supabase email/password authentication in the frontend; FastAPI bearer-token verification against Supabase JWKS; authentication required on all document API routes; local document ownership checks; Supabase schema migrations with RLS, a private Storage bucket, and a pgvector similarity-search RPC.
 
-1. Authentication (for example, secure session or JWT authentication).
-2. Authorization that checks document ownership on every list, read, chat, index and delete request.
-3. Isolation of each user's vectors, files and conversation records.
-4. Request rate limits and abuse protection.
-5. HTTPS, secure secrets management and restrictive CORS.
-6. Durable storage and tested backup/restore.
-7. A private, reachable Ollama-compatible inference endpoint with the configured model.
-8. End-to-end tests on the actual hosted services.
+Still required before public deployment:
+
+1. Wire PDF uploads/downloads/deletes to the private Supabase Storage bucket.
+2. Persist document metadata, chunks, embeddings, sessions and messages in Supabase PostgreSQL; enforce ownership on every query.
+3. Implement and test a cloud embedding provider and call the pgvector RPC from the application.
+4. Replace browser-managed access tokens with a reviewed session strategy and address XSS/session risks.
+5. Add rate limits, abuse protection, HTTPS, restrictive production CORS and secure backend secrets.
+6. Configure durable hosting, monitoring, backups and tested restore.
+7. Complete end-to-end tests against the actual Supabase and hosting services.
 
 A UUID document ID is not an authorization mechanism. CORS is also not authentication; it does not stop direct API requests from scripts or other servers.
 
@@ -76,19 +78,20 @@ A UUID document ID is not an authorization mechanism. CORS is also not authentic
 - Model inference: a separately hosted, private Ollama-compatible endpoint with enough memory/compute.
 - Data: durable storage for PDFs, ChromaDB and SQLite, or a deliberate migration to managed storage/database services.
 
-This is an architectural suggestion only. No hosting account, domain, paid model endpoint or cloud resource has been provisioned by this repository change.
+The user has provisioned a Supabase project and applied migrations 001 and 002. No public frontend/backend deployment has been completed.
 
 ## Deployment verification checklist
 
 - [ ] Public frontend loads over HTTPS.
 - [ ] Frontend reaches the backend.
 - [ ] CORS permits only the deployed frontend origin(s).
-- [ ] Authentication and per-user document authorization are implemented.
-- [ ] Users cannot access or delete other users' documents.
+- [x] Supabase JWT authentication is implemented for document API routes.
+- [x] Local document owner checks are implemented.
+- [ ] Cloud document, vector and conversation access is wired to Supabase and tested with multiple users.
 - [ ] Backend health endpoint returns healthy.
 - [ ] Model endpoint is reachable from the backend.
 - [ ] Upload, extraction, chunking, indexing and chat work end to end.
-- [ ] PDFs, vectors and chat history survive service restarts.
+- [ ] PDFs, vectors and chat history are stored in cloud persistence and survive service restarts.
 - [ ] Backup and restore have been tested.
 - [ ] Logs do not expose secrets or unnecessary document contents.
 
