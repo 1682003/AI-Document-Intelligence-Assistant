@@ -494,6 +494,9 @@ def chunk_document(document_id: str, user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=404, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+    except CloudServiceError:
+        logger.exception("Cloud chunking or embedding failed")
+        raise HTTPException(status_code=502, detail="Cloud chunking or embedding failed")
 
 
 @app.post("/api/documents/{document_id}/index")
@@ -533,6 +536,9 @@ def index_document(document_id: str, user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=404, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+    except CloudServiceError:
+        logger.exception("Cloud document indexing failed")
+        raise HTTPException(status_code=502, detail="Cloud document indexing failed")
     except Exception:
         logger.exception("Document indexing failed")
         raise HTTPException(
@@ -580,6 +586,9 @@ def search_document(document_id: str, request: SearchRequest, user: dict = Depen
 
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+    except CloudServiceError:
+        logger.exception("Cloud document search failed")
+        raise HTTPException(status_code=502, detail="Cloud document search failed")
     except Exception:
         logger.exception("Document search failed")
         raise HTTPException(
