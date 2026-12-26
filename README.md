@@ -1,5 +1,7 @@
 # AI Document Intelligence Assistant
 
+[![CI](https://github.com/1682003/AI-Document-Intelligence-Assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/1682003/AI-Document-Intelligence-Assistant/actions/workflows/ci.yml)
+
 A local AI-powered application that lets users upload PDF documents and ask questions about their contents. It combines **FastAPI, React, ChromaDB, LangChain, LangGraph and Ollama** to demonstrate an end-to-end Retrieval-Augmented Generation (RAG) workflow.
 
 > **Project status:** Working portfolio project with a locally tested RAG workflow. It is a learning/demo application, not a production-secure document platform.
@@ -217,7 +219,7 @@ The local development run recorded:
 - Frontend production build: passed
 - Live RAG checks: retrieved skills/tools from a sample PDF and abstained when the document did not establish total professional experience.
 
-These are recorded results from the development environment, not a claim that CI has run on every machine or that all possible questions are answered correctly.
+These are recorded results from the development environment. GitHub Actions CI has now been configured to run backend tests/compile checks and frontend lint/build checks on pushes and pull requests; its first run must complete successfully before CI can be described as passing. These checks do not guarantee that all possible questions are answered correctly.
 
 ## Design decisions
 
@@ -250,6 +252,7 @@ The configured Ollama model performs inference locally. Application documents, v
 - [Architecture and data flow](docs/ARCHITECTURE.md)
 - [Interview preparation notes](docs/INTERVIEW_GUIDE.md)
 - [Known limitations and roadmap](docs/ROADMAP.md)
+- [Cloud deployment requirements and checklist](docs/DEPLOYMENT.md)
 
 ## Project purpose
 
