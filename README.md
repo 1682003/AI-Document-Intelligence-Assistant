@@ -4,7 +4,7 @@
 
 A local AI-powered application that lets users upload PDF documents and ask questions about their contents. It combines **FastAPI, React, ChromaDB, LangChain, LangGraph and Ollama** to demonstrate an end-to-end Retrieval-Augmented Generation (RAG) workflow.
 
-> **Project status:** Local RAG workflow plus Supabase authentication scaffolding and database migrations are implemented. Cloud PDF persistence, cloud embeddings/retrieval, and public deployment are not yet implemented.
+`DOCUMIND_DATA_BACKEND=local` keeps the local Ollama + ChromaDB + SQLite workflow. `DOCUMIND_DATA_BACKEND=supabase` selects the cloud workflow: private Supabase Storage, PostgreSQL metadata/chunks/conversations, Gemini embeddings/generation, and pgvector retrieval. Cloud mode requires server-side Supabase and Gemini configuration. The cloud routes are implemented and covered by unit tests, but a real Supabase/Gemini end-to-end run and public deployment have not yet been verified.
 
 ## What it does
 
@@ -33,7 +33,7 @@ A local AI-powered application that lets users upload PDF documents and ask ques
 - Supabase email/password signup and login in the frontend
 - FastAPI JWT verification against Supabase JWKS; document API routes require authentication
 - Local document ownership checks on document operations
-- Supabase PostgreSQL schema with owner-scoped RLS policies, private Storage bucket, and pgvector similarity-search RPC (migrations 001–002)
+- Optional Supabase cloud backend with owner-scoped RLS, private Storage, PostgreSQL conversations/chunks, Gemini embeddings and generation, and pgvector similarity search
 - Automated backend tests
 
 ## Architecture
@@ -81,10 +81,12 @@ The current graph is a **retrieval-first conditional RAG workflow**. It should n
 | Model | Qwen 2.5 1.5B | Local answer generation |
 | LLM integration | LangChain | Prompt and model integration |
 | Workflow | LangGraph | Conditional retrieval/generation routing |
-| Persistence | SQLite | Conversation history |
+| Persistence (local) | SQLite | Conversation history |
+| Cloud data | Supabase Storage + PostgreSQL/pgvector | Private PDFs, metadata, chunks and conversations |
+| Cloud AI | Gemini API | 768-dimensional embeddings and grounded generation |
 | Tests | pytest, httpx | Backend test coverage |
 
-**Storage accuracy:** the running document pipeline still uses local ChromaDB and SQLite. Supabase PostgreSQL/pgvector schema and a secure vector-search RPC are provisioned by migrations, but the API does not yet read/write documents, chunks, or conversations through those cloud tables.
+**Storage modes:** local mode uses ChromaDB and SQLite. Supabase mode uses the signed-in user's JWT for RLS-scoped cloud access; the backend never uses a service-role key. The cloud path has automated mocked tests, but it still needs real-provider integration testing before public launch.
 
 ## Repository layout
 
