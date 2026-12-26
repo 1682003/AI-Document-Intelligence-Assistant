@@ -12,6 +12,12 @@ from typing import Any
 import httpx
 
 
+def _vector_literal(values: list[float]) -> str:
+    if len(values) != 768:
+        raise CloudServiceError("Embedding must contain exactly 768 dimensions")
+    return "[" + ",".join(str(float(value)) for value in values) + "]"
+
+
 class CloudServiceError(RuntimeError):
     """A cloud provider request failed or returned an invalid response."""
 
@@ -139,7 +145,7 @@ class SupabaseUserClient:
                 "section": chunk.get("section"),
                 "start_index": chunk.get("start_index"),
                 "end_index": chunk.get("end_index"),
-                "embedding": chunk["embedding"],
+                "embedding": _vector_literal(chunk["embedding"]),
             }
             for chunk in chunks
         ]
@@ -160,7 +166,7 @@ class SupabaseUserClient:
             "POST",
             "/rest/v1/rpc/match_document_chunks",
             json={
-                "p_query_embedding": query_embedding,
+                "p_query_embedding": _vector_literal(query_embedding),
                 "p_match_count": max(1, min(int(top_k), 20)),
                 "p_filter_document_id": document_id,
             },
