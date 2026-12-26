@@ -168,3 +168,29 @@ def test_chat_accepts_valid_request_schema():
 
     assert request.query == "What is my educational qualification?"
     assert request.top_k == 4
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "kwargs"),
+    [
+        ("get", "/api/documents", {}),
+        ("post", "/api/documents/upload", {"files": {"file": ("sample.pdf", b"%PDF-1.4 test", "application/pdf")}}),
+        ("delete", "/api/documents/08878936-f678-440a-93c3-56abec9c7636", {}),
+        ("post", "/api/documents/08878936-f678-440a-93c3-56abec9c7636/extract", {}),
+        ("post", "/api/documents/08878936-f678-440a-93c3-56abec9c7636/chunk", {}),
+        ("post", "/api/documents/08878936-f678-440a-93c3-56abec9c7636/index", {}),
+        ("post", "/api/documents/08878936-f678-440a-93c3-56abec9c7636/search", {"json": {"query": "test"}}),
+        ("post", "/api/documents/08878936-f678-440a-93c3-56abec9c7636/chat", {"json": {"query": "test"}}),
+        ("delete", "/api/documents/08878936-f678-440a-93c3-56abec9c7636/sessions/08878936-f678-440a-93c3-56abec9c7636", {}),
+    ],
+)
+def test_all_document_endpoints_require_authentication(method, path, kwargs):
+    main.app.dependency_overrides.clear()
+    try:
+        response = getattr(client, method)(path, **kwargs)
+        assert response.status_code == 401
+    finally:
+        main.app.dependency_overrides[main.get_current_user] = lambda: {
+            "user_id": "11111111-1111-4111-8111-111111111111",
+            "claims": {"role": "authenticated"},
+        }
