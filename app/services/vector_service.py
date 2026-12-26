@@ -1,10 +1,11 @@
-﻿from pathlib import Path
+import os
+from pathlib import Path
 import re
 
 import chromadb
 
 
-VECTOR_DIR = Path("vector_store")
+VECTOR_DIR = Path(os.getenv("CHROMA_PERSIST_DIR", "vector_store"))
 VECTOR_DIR.mkdir(parents=True, exist_ok=True)
 
 client = chromadb.PersistentClient(path=str(VECTOR_DIR))
@@ -23,6 +24,7 @@ STOP_WORDS = {
     "about", "tell", "please", "know", "can",
     "could", "would", "should", "much", "many"
 }
+
 
 SECTION_INTENTS = {
     "skills": {
@@ -193,7 +195,7 @@ def _is_relevant(match: dict) -> bool:
 
 
 def index_document_chunks(document_id: str) -> dict:
-    chunks_path = Path("documents") / f"{document_id}_chunks.txt"
+    chunks_path = Path(os.getenv("APP_DOCUMENT_DIR", "documents")) / f"{document_id}_chunks.txt"
 
     if not chunks_path.exists():
         raise FileNotFoundError(
@@ -377,7 +379,6 @@ def _rank_chunks(query, chunks):
     return ranked
 
 
-
 def delete_document_chunks(document_id: str) -> int:
     existing = collection.get(
         where={"document_id": document_id}
@@ -396,7 +397,6 @@ def delete_document_chunks(document_id: str) -> int:
         raise RuntimeError("Vector deletion verification failed.")
 
     return len(ids)
-
 
 
 def is_document_indexed(document_id: str) -> bool:
