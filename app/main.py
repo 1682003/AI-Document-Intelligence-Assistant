@@ -648,6 +648,19 @@ def reset_conversation(document_id: str, session_id: str, user: dict = Depends(g
     require_document_owner(document_id, user['user_id'], user)
     session_id = validate_session_id(session_id)
 
+    if cloud_mode():
+        try:
+            cloud_client(user).clear_history(session_id, document_id)
+            return {
+                "message": "Conversation history cleared",
+                "document_id": document_id,
+                "session_id": session_id,
+                "deleted_messages": None,
+            }
+        except CloudServiceError:
+            logger.exception("Cloud conversation reset failed")
+            raise HTTPException(status_code=502, detail="Cloud conversation reset failed")
+
     deleted = clear_history(session_id, document_id)
 
     return {
