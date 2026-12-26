@@ -397,9 +397,27 @@ def remove_document(document_id: str, user: dict = Depends(get_current_user)):
 @app.post("/api/documents/{document_id}/extract")
 def extract_document(document_id: str, user: dict = Depends(get_current_user)):
     document_id = validate_document_id(document_id)
-    require_document_owner(document_id, user['user_id'], user)
+    metadata = require_document_owner(document_id, user['user_id'], user)
 
     try:
+        if cloud_mode():
+            client = cloud_client(user)
+            content = client.download_pdf(metadata["storage_path"])
+            result = cloud_pdf_text(content)
+            client.update_document(document_id, {
+                "status": "processing", "total_pages": result["total_pages"]
+            })
+            return {
+                "message": "PDF text extracted successfully",
+                "document_id": document_id,
+                "total_pages": result["total_pages"],
+                "pages_with_text": result["pages_with_text"],
+                "total_characters": result["total_characters"],
+                "text_file": None,
+                "text_preview": result["extracted_text"][:1000],
+                "status": "extracted",
+            }
+
         result = extract_pdf_text(document_id)
 
         return {
