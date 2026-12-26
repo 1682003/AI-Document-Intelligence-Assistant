@@ -1,6 +1,7 @@
+import os
 from pathlib import Path
 
-DOCUMENT_DIR = Path("documents")
+DOCUMENT_DIR = Path(os.getenv("APP_DOCUMENT_DIR", "documents"))
 
 CHUNK_SIZE = 1000
 CHUNK_OVERLAP = 120
