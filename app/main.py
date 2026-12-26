@@ -288,8 +288,6 @@ async def upload_document(file: UploadFile = File(...), user: dict = Depends(get
     document_id = str(uuid4())
     stored_filename = f"{document_id}.pdf"
 
-    (DOCUMENT_DIR / stored_filename).write_bytes(content)
-
     metadata = {
         "document_id": document_id,
         "user_id": user["user_id"],
@@ -300,10 +298,36 @@ async def upload_document(file: UploadFile = File(...), user: dict = Depends(get
         "indexed": False
     }
 
-    (DOCUMENT_DIR / f"{document_id}.meta.json").write_text(
-        json.dumps(metadata, indent=2),
-        encoding="utf-8"
-    )
+    if cloud_mode():
+        client = cloud_client(user)
+        storage_path = None
+        try:
+            storage_path = client.upload_pdf(
+                user["user_id"], document_id, metadata["original_filename"], content
+            )
+            client.create_document({
+                "id": document_id,
+                "user_id": user["user_id"],
+                "original_filename": metadata["original_filename"],
+                "storage_path": storage_path,
+                "file_size_bytes": len(content),
+                "mime_type": "application/pdf",
+                "status": "uploaded",
+                "total_chunks": 0,
+            })
+        except CloudServiceError:
+            if storage_path:
+                try:
+                    client.delete_pdf(storage_path)
+                except CloudServiceError:
+                    logger.exception("Cloud upload rollback failed")
+            logger.exception("Cloud PDF upload failed")
+            raise HTTPException(status_code=502, detail="Cloud PDF upload failed")
+    else:
+        (DOCUMENT_DIR / stored_filename).write_bytes(content)
+        (DOCUMENT_DIR / f"{document_id}.meta.json").write_text(
+            json.dumps(metadata, indent=2), encoding="utf-8"
+        )
 
     return {
         "message": "PDF uploaded successfully",
