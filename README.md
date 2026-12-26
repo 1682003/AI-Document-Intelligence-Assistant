@@ -4,7 +4,7 @@
 
 A local AI-powered application that lets users upload PDF documents and ask questions about their contents. It combines **FastAPI, React, ChromaDB, LangChain, LangGraph and Ollama** to demonstrate an end-to-end Retrieval-Augmented Generation (RAG) workflow.
 
-> **Project status:** Working portfolio project with a locally tested RAG workflow. It is a learning/demo application, not a production-secure document platform.
+> **Project status:** Local RAG workflow plus Supabase authentication scaffolding and database migrations are implemented. Cloud PDF persistence, cloud embeddings/retrieval, and public deployment are not yet implemented.
 
 ## What it does
 
@@ -30,6 +30,10 @@ A local AI-powered application that lets users upload PDF documents and ask ques
 - Conversation persistence using SQLite
 - FastAPI REST endpoints and interactive API docs
 - React + Vite frontend
+- Supabase email/password signup and login in the frontend
+- FastAPI JWT verification against Supabase JWKS; document API routes require authentication
+- Local document ownership checks on document operations
+- Supabase PostgreSQL schema with owner-scoped RLS policies, private Storage bucket, and pgvector similarity-search RPC (migrations 001–002)
 - Automated backend tests
 
 ## Architecture
@@ -80,7 +84,7 @@ The current graph is a **retrieval-first conditional RAG workflow**. It should n
 | Persistence | SQLite | Conversation history |
 | Tests | pytest, httpx | Backend test coverage |
 
-**Storage accuracy:** this implementation uses ChromaDB and SQLite. PostgreSQL and pgvector are not currently implemented.
+**Storage accuracy:** the running document pipeline still uses local ChromaDB and SQLite. Supabase PostgreSQL/pgvector schema and a secure vector-search RPC are provisioned by migrations, but the API does not yet read/write documents, chunks, or conversations through those cloud tables.
 
 ## Repository layout
 
@@ -210,16 +214,14 @@ npm run lint
 npm run build
 ```
 
-### Latest recorded development checks
+### Latest validation
 
-The local development run recorded:
-- Backend: **39 tests passed**
-- Python compile check: passed
-- Frontend lint: 0 errors and 1 non-blocking React warning
-- Frontend production build: passed
-- Live RAG checks: retrieved skills/tools from a sample PDF and abstained when the document did not establish total professional experience.
+- Earlier local backend run: **41 tests passed**; Python compile check passed.
+- Latest GitHub Actions run for commit `2b1a312`: backend tests/compile, frontend lint/build, and Docker image build all passed.
+- Supabase signup/login was manually confirmed in the local browser by the developer.
+- The pgvector migration was manually executed in Supabase SQL Editor and returned `Success. No rows returned`.
 
-These are recorded results from the development environment. GitHub Actions CI has now been configured to run backend tests/compile checks and frontend lint/build checks on pushes and pull requests; its first run must complete successfully before CI can be described as passing. These checks do not guarantee that all possible questions are answered correctly.
+These checks validate the implemented pieces, not a complete cloud document workflow. They do not guarantee that all possible questions are answered correctly.
 
 ## Design decisions
 
@@ -236,12 +238,13 @@ These are recorded results from the development environment. GitHub Actions CI h
 - Scanned/image-only PDF OCR is not implemented.
 - PDF text extraction quality depends on the source PDF; complex layouts and encoding issues may affect extracted text.
 - A small local model can produce inaccurate answers. Retrieval and abstention safeguards reduce some risks but do not eliminate hallucinations.
-- Authentication, authorization and role-based access control are not implemented.
-- Multi-tenant isolation is not implemented.
+- Supabase JWT authentication is implemented for the document API, and local document operations check the authenticated owner. This is not yet a full production security review.
+- Supabase tables have owner-scoped RLS policies; however, the application document pipeline does not yet use the cloud tables or Storage bucket.
 - Rate limiting and production hardening are not complete.
 - No production cloud deployment is included.
 - Local inference does not automatically make an application secure. Do not expose the API publicly without adding authentication, access controls, network protections and operational safeguards.
-- PostgreSQL/pgvector, OCR and autonomous tool-using agents are not implemented.
+- PostgreSQL/pgvector schema and vector-search RPC are provisioned, but cloud document ingestion/retrieval is not wired into the API.
+- OCR and autonomous tool-using agents are not implemented.
 
 ## Privacy
 
@@ -261,4 +264,4 @@ This portfolio project demonstrates practical implementation of PDF ingestion, t
 
 ## Container and environment configuration
 
-The backend Docker image is defined in `Dockerfile`. Copy `.env.example` as a starting point for local configuration; do not commit real secrets. Uploaded PDFs, ChromaDB and SQLite paths can be configured for persistent-volume hosting. See [Deployment Guide](docs/DEPLOYMENT.md) for the Docker build/run commands and important security limitations. The API currently has no authentication or per-user authorization, so it must not be exposed publicly until those controls are implemented.
+The backend Docker image is defined in `Dockerfile`. Copy `.env.example` as a starting point for local configuration; do not commit real secrets. Uploaded PDFs, ChromaDB and SQLite paths can be configured for persistent-volume hosting. See [Deployment Guide](docs/DEPLOYMENT.md) for the Docker build/run commands and important security limitations. The API requires Supabase JWT authentication and checks local document ownership. However, cloud persistence, rate limiting, hardened session handling, backups, and hosted end-to-end tests are still incomplete; do not treat it as production-ready.
