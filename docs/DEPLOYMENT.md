@@ -2,7 +2,7 @@
 
 ## Current status
 
-The repository includes a configurable cloud backend and deployment configuration. **The application is not yet publicly deployed. A live single-user Supabase + Gemini workflow has now been verified: PDF upload, processing/indexing, vector retrieval and grounded chat all worked. Multi-user isolation testing and a production security review are still outstanding.**
+The application is publicly hosted as a portfolio demo: frontend `https://documind-five-ochre.vercel.app/` and backend `https://documind-api-4e9r.onrender.com`. The public single-user workflow has been exercised successfully: signup/login, PDF upload, extraction, chunking/embedding, indexing, Gemini-backed grounded chat and retrieved source chunks. GitHub Actions CI passed for commit `5af249c`. Multi-user isolation, abuse protection and production security review are still outstanding; this is not production-ready.
 
 Supabase signup/login and JWT verification are implemented. All `/api/documents` routes require a verified bearer token, and local document operations check the authenticated owner. Supabase migrations also define owner-scoped RLS policies and a private Storage bucket. The API now supports `DOCUMIND_DATA_BACKEND=local|supabase`. Supabase mode routes PDF storage, document metadata, chunks, conversations, embeddings and retrieval through Supabase/Gemini. Local mode remains the default. In the live project, a PDF was uploaded, indexed, and queried successfully using Gemini; the UI showed retrieved source chunks and answered an unanswerable salary question by stating that the document did not contain the information. This verifies the primary single-user cloud path, not multi-user isolation, load, abuse resistance, backup/restore, or production security. Treat the hosted version as a portfolio demonstration and do not upload sensitive documents.
 
@@ -72,7 +72,7 @@ For a hosted frontend, use the backend's HTTPS origin as `VITE_API_BASE_URL` and
 
 Implemented: Supabase email/password authentication in the frontend; FastAPI bearer-token verification against Supabase JWKS; authentication required on all document API routes; local document ownership checks; Supabase schema migrations with RLS, a private Storage bucket, and a pgvector similarity-search RPC.
 
-Still required before public deployment:
+Still required before considering broader/public production use:
 
 1. Complete two-user isolation tests against the actual Supabase project (single-user upload, indexing and chat have passed).
 2. Replace browser-managed access tokens with a reviewed session strategy and address XSS/session risks.
@@ -89,22 +89,23 @@ A UUID document ID is not an authorization mechanism. CORS is also not authentic
 - Model inference: a separately hosted, private Ollama-compatible endpoint with enough memory/compute.
 - Data: durable storage for PDFs, ChromaDB and SQLite, or a deliberate migration to managed storage/database services.
 
-The user has provisioned a Supabase project and applied migrations 001 and 002. No public frontend/backend deployment has been completed.
+The Supabase project is provisioned and migrations 001 and 002 have been applied. Render and Vercel hosting are live; Render Free may sleep when idle.
 
 ## Deployment verification checklist
 
-- [ ] Public frontend loads over HTTPS.
-- [ ] Frontend reaches the backend.
-- [ ] CORS permits only the deployed frontend origin(s).
+- [x] Public frontend loads over HTTPS.
+- [x] Frontend reaches the backend.
+- [x] CORS is configured for the deployed frontend origin.
 - [x] Supabase JWT authentication is implemented for document API routes.
 - [x] Local document owner checks are implemented.
 - [x] Cloud document, vector and conversation API paths are implemented.
 - [x] Single-user cloud upload, indexing, vector retrieval and conversation verified against live Supabase + Gemini.
 - [ ] Cloud document, vector and conversation access is verified against the live Supabase project with multiple users.
-- [ ] Backend health endpoint returns healthy.
-- [ ] Model endpoint is reachable from the backend.
+- [x] Backend health endpoint returns healthy.
+- [x] Gemini embedding and generation endpoints are reachable from the backend.
 - [x] Single-user upload, extraction, chunking, indexing and chat work end to end.
-- [ ] PDFs, vectors and chat history are stored in cloud persistence and survive service restarts.
+- [x] PDFs, vectors and chat history are stored in Supabase cloud persistence.
+- [ ] Persistence across a deliberate service restart/redeploy has been independently verified.
 - [ ] Backup and restore have been tested.
 - [ ] Logs do not expose secrets or unnecessary document contents.
 
