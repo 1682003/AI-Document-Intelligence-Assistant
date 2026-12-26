@@ -1,0 +1,12 @@
+﻿fastapi
+uvicorn[standard]
+python-multipart
+pypdf
+chromadb
+tokenizers<1
+python-dotenv
+pytest
+httpx
+langchain-core
+langchain-ollama
+langgraph

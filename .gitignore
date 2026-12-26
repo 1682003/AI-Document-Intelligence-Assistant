@@ -1,0 +1,43 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Secrets and environment files
+.env
+.env.*
+!.env.example
+
+# Local application data
+app_data/
+documents/
+vector_store/
+*.sqlite
+*.sqlite3
+*.db
+
+# Backups and temporary files
+backups/
+repair_backups/
+*.bak
+*.tmp
+*.log
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Editors and operating systems
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Local source snapshots
+*.before_*.py

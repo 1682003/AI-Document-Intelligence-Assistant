@@ -1,0 +1,398 @@
+import json
+import logging
+from pathlib import Path
+from uuid import UUID, uuid4
+
+from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
+
+from app.services.document_service import extract_pdf_text
+from app.services.chunking_service import process_document_chunks
+from app.services.vector_service import (
+    index_document_chunks,
+    search_document_chunks,
+    delete_document_chunks
+)
+from app.services.vector_service import is_document_indexed
+from app.services.langgraph_rag_service import answer_document_question
+from app.services.conversation_service import (
+    get_history,
+    save_turn,
+    clear_history,
+    delete_document_history
+)
+
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
+
+app = FastAPI(
+    title="AI Document Intelligence Assistant",
+    description="An AI-powered document question-answering application",
+    version="1.1.0"
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+DOCUMENT_DIR = Path("documents")
+MAX_FILE_SIZE = 10 * 1024 * 1024
+DOCUMENT_DIR.mkdir(parents=True, exist_ok=True)
+
+
+class SearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=1000)
+    top_k: int = Field(default=3, ge=1, le=10)
+
+
+class ChatRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=1000)
+    top_k: int = Field(default=4, ge=1, le=6)
+    session_id: str | None = None
+
+
+def validate_document_id(document_id: str):
+    try:
+        return str(UUID(document_id))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=400, detail="Invalid document ID")
+
+
+def validate_session_id(session_id: str):
+    try:
+        return str(UUID(session_id))
+    except (ValueError, TypeError, AttributeError):
+        raise HTTPException(status_code=400, detail="Invalid session ID")
+
+
+def document_paths(document_id: str):
+    return [
+        DOCUMENT_DIR / f"{document_id}.pdf",
+        DOCUMENT_DIR / f"{document_id}.txt",
+        DOCUMENT_DIR / f"{document_id}_chunks.txt",
+        DOCUMENT_DIR / f"{document_id}.meta.json"
+    ]
+
+
+@app.get("/")
+def home():
+    return {
+        "message": "Welcome to AI Document Intelligence Assistant",
+        "status": "Running",
+        "version": "1.1.0"
+    }
+
+
+@app.get("/health")
+def health_check():
+    return {"status": "healthy"}
+
+
+@app.get("/api/documents")
+def list_documents():
+    documents = []
+
+    for pdf_path in DOCUMENT_DIR.glob("*.pdf"):
+        try:
+            document_id = str(UUID(pdf_path.stem))
+        except ValueError:
+            continue
+
+        metadata_path = DOCUMENT_DIR / f"{document_id}.meta.json"
+
+        original_filename = pdf_path.name
+        uploaded_at = None
+
+        if metadata_path.exists():
+            try:
+                metadata = json.loads(
+                    metadata_path.read_text(encoding="utf-8")
+                )
+                original_filename = metadata.get(
+                    "original_filename", original_filename
+                )
+                uploaded_at = metadata.get("uploaded_at")
+            except (ValueError, OSError):
+                pass
+
+        text_path = DOCUMENT_DIR / f"{document_id}.txt"
+        chunks_path = DOCUMENT_DIR / f"{document_id}_chunks.txt"
+
+        documents.append({
+            "document_id": document_id,
+            "filename": original_filename,
+            "file_size_bytes": pdf_path.stat().st_size,
+            "extracted": text_path.exists(),
+            "chunked": chunks_path.exists(),
+            "indexed": is_document_indexed(document_id),
+            "uploaded_at": uploaded_at
+        })
+
+    documents.sort(
+        key=lambda item: item.get("uploaded_at") or "",
+        reverse=True
+    )
+
+    return {
+        "total_documents": len(documents),
+        "documents": documents
+    }
+
+
+@app.post("/api/documents/upload")
+async def upload_document(file: UploadFile = File(...)):
+    if not file.filename:
+        raise HTTPException(status_code=400, detail="Filename is required")
+
+    if Path(file.filename).suffix.lower() != ".pdf":
+        raise HTTPException(
+            status_code=400,
+            detail="Only PDF files are supported"
+        )
+
+    content = await file.read(MAX_FILE_SIZE + 1)
+
+    if not content:
+        raise HTTPException(status_code=400, detail="The uploaded file is empty")
+
+    if len(content) > MAX_FILE_SIZE:
+        raise HTTPException(
+            status_code=413,
+            detail="File is too large. Maximum allowed size is 10 MB"
+        )
+
+    if not content.startswith(b"%PDF-"):
+        raise HTTPException(
+            status_code=400,
+            detail="The uploaded file is not a valid PDF"
+        )
+
+    document_id = str(uuid4())
+    stored_filename = f"{document_id}.pdf"
+
+    (DOCUMENT_DIR / stored_filename).write_bytes(content)
+
+    metadata = {
+        "document_id": document_id,
+        "original_filename": Path(file.filename).name,
+        "uploaded_at": __import__("datetime").datetime.now(
+            __import__("datetime").timezone.utc
+        ).isoformat(),
+        "indexed": False
+    }
+
+    (DOCUMENT_DIR / f"{document_id}.meta.json").write_text(
+        json.dumps(metadata, indent=2),
+        encoding="utf-8"
+    )
+
+    return {
+        "message": "PDF uploaded successfully",
+        "document_id": document_id,
+        "original_filename": metadata["original_filename"],
+        "stored_filename": stored_filename,
+        "file_size_bytes": len(content),
+        "status": "uploaded"
+    }
+
+
+@app.delete("/api/documents/{document_id}")
+def remove_document(document_id: str):
+    document_id = validate_document_id(document_id)
+
+    pdf_path = DOCUMENT_DIR / f"{document_id}.pdf"
+
+    if not pdf_path.exists():
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    try:
+        deleted_vectors = delete_document_chunks(document_id)
+
+        deleted_files = []
+
+        for path in document_paths(document_id):
+            if path.exists():
+                path.unlink()
+                deleted_files.append(path.name)
+
+        deleted_messages = delete_document_history(document_id)
+
+        return {
+            "message": "Document and associated data deleted",
+            "document_id": document_id,
+            "deleted_files": deleted_files,
+            "deleted_vectors": deleted_vectors,
+            "deleted_conversation_messages": deleted_messages,
+            "status": "deleted"
+        }
+
+    except Exception:
+        logger.exception("Document deletion failed")
+        raise HTTPException(
+            status_code=500,
+            detail="Document deletion failed. Check server logs."
+        )
+
+
+@app.post("/api/documents/{document_id}/extract")
+def extract_document(document_id: str):
+    document_id = validate_document_id(document_id)
+
+    try:
+        result = extract_pdf_text(document_id)
+
+        return {
+            "message": "PDF text extracted successfully",
+            "document_id": result["document_id"],
+            "total_pages": result["total_pages"],
+            "pages_with_text": result["pages_with_text"],
+            "total_characters": result["total_characters"],
+            "text_file": result["text_file"],
+            "text_preview": result["extracted_text"][:1000],
+            "status": "extracted"
+        }
+
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Document not found")
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.post("/api/documents/{document_id}/chunk")
+def chunk_document(document_id: str):
+    document_id = validate_document_id(document_id)
+
+    try:
+        result = process_document_chunks(document_id)
+
+        return {
+            "message": "Document chunking completed successfully",
+            "document_id": result["document_id"],
+            "total_chunks": result["total_chunks"],
+            "chunk_size": result["chunk_size"],
+            "chunk_overlap": result["chunk_overlap"],
+            "total_characters": result["total_characters"],
+            "chunks_file": result["chunks_file"],
+            "chunk_preview": result["chunks"][:3],
+            "status": "chunked"
+        }
+
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+
+@app.post("/api/documents/{document_id}/index")
+def index_document(document_id: str):
+    document_id = validate_document_id(document_id)
+
+    try:
+        result = index_document_chunks(document_id)
+
+        metadata_path = DOCUMENT_DIR / f"{document_id}.meta.json"
+
+        if metadata_path.exists():
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+            metadata["indexed"] = True
+            metadata_path.write_text(
+                json.dumps(metadata, indent=2),
+                encoding="utf-8"
+            )
+
+        return result
+
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except Exception:
+        logger.exception("Document indexing failed")
+        raise HTTPException(
+            status_code=500,
+            detail="Vector indexing failed. Check server logs."
+        )
+
+
+@app.post("/api/documents/{document_id}/search")
+def search_document(document_id: str, request: SearchRequest):
+    document_id = validate_document_id(document_id)
+
+    try:
+        return search_document_chunks(
+            document_id=document_id,
+            query=request.query,
+            top_k=request.top_k
+        )
+
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except Exception:
+        logger.exception("Document search failed")
+        raise HTTPException(
+            status_code=500,
+            detail="Document search failed. Check server logs."
+        )
+
+
+@app.post("/api/documents/{document_id}/chat")
+def chat_with_document(document_id: str, request: ChatRequest):
+    document_id = validate_document_id(document_id)
+
+    session_id = request.session_id or str(uuid4())
+    session_id = validate_session_id(session_id)
+    question = request.query.strip()
+
+    try:
+        history = get_history(
+            session_id=session_id,
+            document_id=document_id
+        )
+
+        result = answer_document_question(
+            document_id=document_id,
+            question=question,
+            top_k=request.top_k,
+            conversation_history=history
+        )
+
+        save_turn(
+            session_id=session_id,
+            document_id=document_id,
+            question=question,
+            answer=result["answer"]
+        )
+
+        result["session_id"] = session_id
+        return result
+
+    except RuntimeError as error:
+        logger.warning("Document chat service unavailable: %s", error)
+        raise HTTPException(status_code=503, detail=str(error))
+
+    except Exception:
+        logger.exception("Document question answering failed")
+        raise HTTPException(
+            status_code=500,
+            detail="Document question answering failed. Check server logs."
+        )
+
+@app.delete("/api/documents/{document_id}/sessions/{session_id}")
+def reset_conversation(document_id: str, session_id: str):
+    document_id = validate_document_id(document_id)
+    session_id = validate_session_id(session_id)
+
+    deleted = clear_history(session_id, document_id)
+
+    return {
+        "message": "Conversation history cleared",
+        "document_id": document_id,
+        "session_id": session_id,
+        "deleted_messages": deleted
+    }
