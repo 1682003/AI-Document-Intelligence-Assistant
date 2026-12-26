@@ -1,0 +1,52 @@
+import os
+from unittest.mock import Mock
+
+import pytest
+
+from app.services.cloud_service import (
+    CloudServiceError,
+    GeminiEmbeddingClient,
+    SupabaseUserClient,
+)
+
+
+def test_supabase_client_requires_user_token(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
+    with pytest.raises(CloudServiceError, match="access token"):
+        SupabaseUserClient("")
+
+
+def test_supabase_client_uses_user_jwt_and_publishable_key(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co/")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
+    client = SupabaseUserClient("user-jwt")
+    headers = client._headers()
+    assert headers["Authorization"] == "Bearer user-jwt"
+    assert headers["apikey"] == "sb_publishable_test"
+    assert "service_role" not in str(headers).lower()
+
+
+def test_vector_search_rejects_wrong_embedding_dimensions(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
+    client = SupabaseUserClient("user-jwt")
+    with pytest.raises(CloudServiceError, match="768"):
+        client.search_chunks([0.1, 0.2], "11111111-1111-4111-8111-111111111111")
+
+
+def test_gemini_embedding_requires_api_key(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    with pytest.raises(CloudServiceError, match="GEMINI_API_KEY"):
+        GeminiEmbeddingClient()
+
+
+def test_gemini_embedding_rejects_wrong_dimensions(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    client = GeminiEmbeddingClient()
+    response = Mock()
+    response.status_code = 200
+    response.json.return_value = {"embedding": {"values": [0.1, 0.2]}}
+    monkeypatch.setattr("app.services.cloud_service.httpx.post", lambda *a, **k: response)
+    with pytest.raises(CloudServiceError, match="768"):
+        client.embed("test document")
