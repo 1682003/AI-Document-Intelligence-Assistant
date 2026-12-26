@@ -257,3 +257,8 @@ The configured Ollama model performs inference locally. Application documents, v
 ## Project purpose
 
 This portfolio project demonstrates practical implementation of PDF ingestion, text chunking, vector retrieval, RAG, local LLM integration, REST API development, conditional workflow orchestration and automated testing.
+
+
+## Container and environment configuration
+
+The backend Docker image is defined in `Dockerfile`. Copy `.env.example` as a starting point for local configuration; do not commit real secrets. Uploaded PDFs, ChromaDB and SQLite paths can be configured for persistent-volume hosting. See [Deployment Guide](docs/DEPLOYMENT.md) for the Docker build/run commands and important security limitations. The API currently has no authentication or per-user authorization, so it must not be exposed publicly until those controls are implemented.
