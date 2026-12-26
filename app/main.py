@@ -342,7 +342,23 @@ async def upload_document(file: UploadFile = File(...), user: dict = Depends(get
 @app.delete("/api/documents/{document_id}")
 def remove_document(document_id: str, user: dict = Depends(get_current_user)):
     document_id = validate_document_id(document_id)
-    require_document_owner(document_id, user['user_id'], user)
+    metadata = require_document_owner(document_id, user['user_id'], user)
+
+    if cloud_mode():
+        try:
+            client = cloud_client(user)
+            client.delete_pdf(metadata["storage_path"])
+            client.delete_document_data(document_id)
+            return {
+                "message": "Document and associated cloud data deleted",
+                "document_id": document_id,
+                "deleted_vectors": metadata.get("total_chunks", 0),
+                "deleted_conversation_messages": 0,
+                "status": "deleted",
+            }
+        except CloudServiceError:
+            logger.exception("Cloud document deletion failed")
+            raise HTTPException(status_code=502, detail="Cloud document deletion failed")
 
     pdf_path = DOCUMENT_DIR / f"{document_id}.pdf"
 
