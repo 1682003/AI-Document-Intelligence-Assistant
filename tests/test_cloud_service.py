@@ -178,3 +178,9 @@ def test_gemini_embed_many_rejects_mismatched_response(monkeypatch):
     monkeypatch.setattr("app.services.cloud_service.httpx.post", lambda *a, **k: Response())
     with pytest.raises(CloudServiceError, match="count"):
         client.embed_many(["one", "two"])
+
+
+def test_gemini_embedding_rejects_newline_in_api_key(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "valid-looking-prefix\\nGEMINI_API_KEY=")
+    with pytest.raises(CloudServiceError, match="control character"):
+        GeminiEmbeddingClient()
