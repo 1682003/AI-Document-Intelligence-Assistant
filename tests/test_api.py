@@ -195,3 +195,40 @@ def test_all_document_endpoints_require_authentication(method, path, kwargs):
             "user_id": "11111111-1111-4111-8111-111111111111",
             "claims": {"role": "authenticated"},
         }
+
+
+def test_cloud_pdf_text_extracts_text_without_writing_local_files(monkeypatch):
+    class FakePage:
+        def extract_text(self):
+            return "Cloud PDF text"
+
+    class FakeReader:
+        is_encrypted = False
+        pages = [FakePage(), FakePage()]
+
+    monkeypatch.setattr(main, "PdfReader", lambda source: FakeReader())
+    result = main.cloud_pdf_text(b"%PDF-fake")
+    assert result["total_pages"] == 2
+    assert result["pages_with_text"] == 2
+    assert "Cloud PDF text" in result["extracted_text"]
+
+
+def test_cloud_pdf_text_rejects_scanned_pdf(monkeypatch):
+    class FakePage:
+        def extract_text(self):
+            return ""
+
+    class FakeReader:
+        is_encrypted = False
+        pages = [FakePage()]
+
+    monkeypatch.setattr(main, "PdfReader", lambda source: FakeReader())
+    with pytest.raises(ValueError, match="scanned or image-only"):
+        main.cloud_pdf_text(b"%PDF-fake")
+
+
+def test_cloud_mode_is_opt_in(monkeypatch):
+    monkeypatch.delenv("DOCUMIND_DATA_BACKEND", raising=False)
+    assert main.cloud_mode() is False
+    monkeypatch.setenv("DOCUMIND_DATA_BACKEND", "supabase")
+    assert main.cloud_mode() is True
