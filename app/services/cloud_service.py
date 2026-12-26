@@ -219,6 +219,11 @@ class GeminiEmbeddingClient:
 
     def __init__(self, api_key: str | None = None, model: str | None = None):
         self.api_key = (api_key or os.getenv("GEMINI_API_KEY", "")).strip()
+        if any(ord(char) < 32 or ord(char) == 127 for char in self.api_key):
+            raise CloudServiceError(
+                "GEMINI_API_KEY contains an invalid newline or control character; "
+                "set it to the API key value only"
+            )
         self.model = model or os.getenv("GEMINI_EMBEDDING_MODEL", "gemini-embedding-001")
         if not self.api_key:
             raise CloudServiceError("GEMINI_API_KEY is not configured")
@@ -310,6 +315,11 @@ class GeminiGenerationClient:
 
     def __init__(self, api_key: str | None = None, model: str | None = None):
         self.api_key = (api_key or os.getenv("GEMINI_API_KEY", "")).strip()
+        if any(ord(char) < 32 or ord(char) == 127 for char in self.api_key):
+            raise CloudServiceError(
+                "GEMINI_API_KEY contains an invalid newline or control character; "
+                "set it to the API key value only"
+            )
         self.model = model or os.getenv(
             "GEMINI_GENERATION_MODEL", "gemini-3.5-flash-lite"
         )
