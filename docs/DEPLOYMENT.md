@@ -2,9 +2,9 @@
 
 ## Current status
 
-The repository now includes a configurable backend Docker image and environment-driven service URLs and data paths. **The application is not yet publicly deployed. Cloud mode is implemented in the API, but a real-provider end-to-end verification and production security review remain required before public exposure.**
+The repository includes a configurable cloud backend and deployment configuration. **The application is not yet publicly deployed. A live single-user Supabase + Gemini workflow has now been verified: PDF upload, processing/indexing, vector retrieval and grounded chat all worked. Multi-user isolation testing and a production security review are still outstanding.**
 
-Supabase signup/login and JWT verification are implemented. All `/api/documents` routes require a verified bearer token, and local document operations check the authenticated owner. Supabase migrations also define owner-scoped RLS policies and a private Storage bucket. The API now supports `DOCUMIND_DATA_BACKEND=local|supabase`. Supabase mode routes PDF storage, document metadata, chunks, conversations, embeddings and retrieval through Supabase/Gemini. Local mode remains the default. The cloud path has mocked automated tests, but has not yet been validated against the live Supabase project and Gemini key. Do not deploy publicly until that live verification and remaining security controls are complete.
+Supabase signup/login and JWT verification are implemented. All `/api/documents` routes require a verified bearer token, and local document operations check the authenticated owner. Supabase migrations also define owner-scoped RLS policies and a private Storage bucket. The API now supports `DOCUMIND_DATA_BACKEND=local|supabase`. Supabase mode routes PDF storage, document metadata, chunks, conversations, embeddings and retrieval through Supabase/Gemini. Local mode remains the default. In the live project, a PDF was uploaded, indexed, and queried successfully using Gemini; the UI showed retrieved source chunks and answered an unanswerable salary question by stating that the document did not contain the information. This verifies the primary single-user cloud path, not multi-user isolation, load, abuse resistance, backup/restore, or production security. Treat the hosted version as a portfolio demonstration and do not upload sensitive documents.
 
 ## Configuration
 
@@ -74,7 +74,7 @@ Implemented: Supabase email/password authentication in the frontend; FastAPI bea
 
 Still required before public deployment:
 
-1. Run the cloud-mode workflow against the actual Supabase project and Gemini API, including two-user isolation tests.
+1. Complete two-user isolation tests against the actual Supabase project (single-user upload, indexing and chat have passed).
 2. Replace browser-managed access tokens with a reviewed session strategy and address XSS/session risks.
 3. Add rate limits, abuse protection, HTTPS, restrictive production CORS and secure backend secrets.
 4. Configure hosting, monitoring, backups and tested restore.
@@ -99,10 +99,11 @@ The user has provisioned a Supabase project and applied migrations 001 and 002. 
 - [x] Supabase JWT authentication is implemented for document API routes.
 - [x] Local document owner checks are implemented.
 - [x] Cloud document, vector and conversation API paths are implemented.
+- [x] Single-user cloud upload, indexing, vector retrieval and conversation verified against live Supabase + Gemini.
 - [ ] Cloud document, vector and conversation access is verified against the live Supabase project with multiple users.
 - [ ] Backend health endpoint returns healthy.
 - [ ] Model endpoint is reachable from the backend.
-- [ ] Upload, extraction, chunking, indexing and chat work end to end.
+- [x] Single-user upload, extraction, chunking, indexing and chat work end to end.
 - [ ] PDFs, vectors and chat history are stored in cloud persistence and survive service restarts.
 - [ ] Backup and restore have been tested.
 - [ ] Logs do not expose secrets or unnecessary document contents.
