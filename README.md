@@ -1,170 +1,256 @@
 # AI Document Intelligence Assistant
 
-An AI-powered application for uploading PDF documents and asking questions about their content using Retrieval-Augmented Generation (RAG) and a locally running Large Language Model.
+A local AI-powered application that lets users upload PDF documents and ask questions about their contents. It combines **FastAPI, React, ChromaDB, LangChain, LangGraph and Ollama** to demonstrate an end-to-end Retrieval-Augmented Generation (RAG) workflow.
 
-## Features
+> **Project status:** Working portfolio project with a locally tested RAG workflow. It is a learning/demo application, not a production-secure document platform.
 
-- PDF upload and text extraction
+## What it does
+
+1. Upload a PDF through the web interface.
+2. Extract its text with `pypdf`.
+3. Split extracted text into overlapping chunks.
+4. Index chunks in persistent ChromaDB for retrieval.
+5. Ask questions about the uploaded document.
+6. Retrieve relevant passages and pass them to a local Qwen model through LangChain.
+7. Use a LangGraph workflow to decide whether enough context was retrieved to generate an answer or abstain.
+8. Return the answer with source information and persist conversation turns in SQLite.
+
+## Key features
+
+- PDF upload, extraction and deletion
 - Overlapping text chunking
-- Semantic retrieval using ChromaDB
-- Retrieval-Augmented Generation
-- Local LLM inference using Ollama
-- LangChain prompt and model integration
-- LangGraph conditional workflow
-- Source-grounded answers
+- Persistent vector indexing with ChromaDB
+- Semantic retrieval with additional lexical/phrase relevance signals
+- Local LLM inference using Ollama (`qwen2.5:1.5b`)
+- LangChain prompt/model integration
+- LangGraph conditional RAG workflow
+- Context-grounded answers with an insufficient-context path
 - Conversation persistence using SQLite
-- FastAPI backend
-- React and Vite frontend
+- FastAPI REST endpoints and interactive API docs
+- React + Vite frontend
 - Automated backend tests
-
-## Technology Stack
-
-| Component | Technology |
-|---|---|
-| Language | Python |
-| Backend | FastAPI |
-| Frontend | React, Vite |
-| PDF Processing | pypdf |
-| Vector Database | ChromaDB |
-| LLM Runtime | Ollama |
-| Local Model | Qwen 2.5 1.5B |
-| LLM Integration | LangChain |
-| Workflow | LangGraph |
-| Conversation Storage | SQLite |
-| Testing | pytest, httpx |
-
-Note: The current implementation uses ChromaDB and SQLite. PostgreSQL and pgvector are not currently implemented.
 
 ## Architecture
 
-1. User uploads a PDF.
-2. FastAPI validates and receives the file.
-3. pypdf extracts document text.
-4. The chunking service creates smaller overlapping text sections.
-5. ChromaDB stores searchable document representations.
-6. A user submits a question.
-7. The retrieval service finds relevant document chunks.
-8. LangGraph conditionally routes the workflow:
-   - Relevant context found: generate an answer.
-   - No relevant context found: return an insufficient-context response.
-9. LangChain integrates the prompt with the local Ollama model.
-10. The application returns the answer and retrieved source chunks.
+```mermaid
+flowchart TD
+    U[User] --> FE[React + Vite UI]
+    FE --> API[FastAPI]
+    API --> PDF[pypdf extraction]
+    PDF --> CH[Overlapping chunking]
+    CH --> VS[ChromaDB vector index]
+    FE --> Q[Document question]
+    Q --> API
+    API --> RET[Relevant chunk retrieval]
+    VS --> RET
+    RET --> LG[LangGraph conditional workflow]
+    LG -->|Context found| LC[LangChain prompt]
+    LC --> LLM[Ollama - Qwen 2.5 1.5B]
+    LG -->|No relevant context| AB[Insufficient-context response]
+    LLM --> RESP[Answer + source information]
+    AB --> RESP
+    RESP --> FE
+    API --> DB[SQLite conversation history]
+```
 
-## Project Structure
+### Request lifecycle
 
-- app/: Backend application
-- app/services/: Document, chunking, retrieval, conversation and RAG services
-- frontend/: React frontend
-- tests/: Backend automated tests
-- scripts/: Utility scripts
-- requirements.txt: Python dependencies
+- **Ingestion:** PDF upload → validation → text extraction → chunking → ChromaDB indexing.
+- **Question answering:** question → retrieval → conditional routing → local model generation or abstention → response with sources.
+- **Conversation:** chat turns are stored using SQLite.
 
-## Prerequisites
+The current graph is a **retrieval-first conditional RAG workflow**. It should not be described as a fully autonomous agent or multi-agent system.
 
+## Technology stack
+
+| Area | Technology | Purpose |
+|---|---|---|
+| Language | Python | Backend and AI workflow |
+| API | FastAPI | REST endpoints and validation |
+| Frontend | React, Vite | Browser interface |
+| PDF processing | pypdf | Extract text from PDFs |
+| Chunking | Custom Python service | Create overlapping text sections |
+| Vector store | ChromaDB | Persistent retrieval index |
+| LLM runtime | Ollama | Run the model locally |
+| Model | Qwen 2.5 1.5B | Local answer generation |
+| LLM integration | LangChain | Prompt and model integration |
+| Workflow | LangGraph | Conditional retrieval/generation routing |
+| Persistence | SQLite | Conversation history |
+| Tests | pytest, httpx | Backend test coverage |
+
+**Storage accuracy:** this implementation uses ChromaDB and SQLite. PostgreSQL and pgvector are not currently implemented.
+
+## Repository layout
+
+```text
+AI-Document-Intelligence-Assistant/
+├── app/
+│   ├── main.py
+│   └── services/
+│       ├── document_service.py
+│       ├── chunking_service.py
+│       ├── vector_service.py
+│       ├── rag_service.py
+│       ├── langgraph_rag_service.py
+│       └── conversation_service.py
+├── frontend/
+├── tests/
+├── scripts/
+├── requirements.txt
+├── pytest.ini
+└── README.md
+```
+
+The list highlights the main areas; see the repository for the complete file tree.
+
+## Requirements
+
+- Windows, macOS or Linux
 - Python 3.12 recommended
 - Node.js and npm
-- Ollama installed
-- Sufficient RAM for the selected local model
+- Ollama
+- Enough available memory for the selected local model
 
-## Installation
+The configured model is a small 1.5B-parameter model to keep local inference practical on modest hardware. Response quality and speed depend on the machine.
 
-### 1. Clone the repository
+## Run locally (Windows PowerShell)
 
-    git clone YOUR_REPOSITORY_URL
-    cd AI-Document-Assistant
+### 1. Clone and enter the project
 
-### 2. Create a virtual environment
+```powershell
+git clone https://github.com/1682003/AI-Document-Intelligence-Assistant.git
+Set-Location .\AI-Document-Intelligence-Assistant
+```
 
-Windows PowerShell:
+### 2. Create and activate a virtual environment
 
-    py -3.12 -m venv .venv
-    .\.venv\Scripts\Activate.ps1
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
 
-### 3. Install Python dependencies
+If PowerShell blocks activation, use the virtual-environment Python executable directly in the commands below.
 
-    pip install -r requirements.txt
+### 3. Install backend dependencies
 
-### 4. Install Ollama and download the model
+```powershell
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
 
-Install Ollama from https://ollama.com/
+### 4. Install and start Ollama
 
-Download the model:
+Install Ollama from [ollama.com](https://ollama.com/), then download the configured model:
 
-    ollama pull qwen2.5:1.5b
+```powershell
+ollama pull qwen2.5:1.5b
+```
 
-Ensure Ollama is running before using document chat.
+Make sure the Ollama service is running before asking questions in the application.
 
 ### 5. Start the backend
 
 From the project root:
 
-    uvicorn app.main:app --reload
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn app.main:app --reload
+```
 
-Backend: http://127.0.0.1:8000
-
-API documentation: http://127.0.0.1:8000/docs
+- API: http://127.0.0.1:8000
+- Interactive API documentation: http://127.0.0.1:8000/docs
 
 ### 6. Start the frontend
 
-Open another terminal:
+Open a second terminal:
 
-    cd frontend
-    npm install
-    npm run dev
+```powershell
+Set-Location .\frontend
+npm install
+npm run dev
+```
 
-Frontend: http://localhost:5173
+Vite normally serves the frontend at http://localhost:5173.
 
-## API Endpoints
+## API overview
 
-| Method | Endpoint | Purpose |
+The backend exposes the following documented application routes:
+
+| Method | Route | Purpose |
 |---|---|---|
-| GET | / | API root |
-| GET | /health | Health check |
-| POST | /api/documents/upload | Upload PDF |
-| GET | /api/documents | List documents |
-| POST | /api/documents/{document_id}/extract | Extract text |
-| POST | /api/documents/{document_id}/chunk | Create chunks |
-| POST | /api/documents/{document_id}/index | Index document |
-| POST | /api/documents/{document_id}/search | Search document |
-| POST | /api/documents/{document_id}/chat | Ask document questions |
-| DELETE | /api/documents/{document_id} | Delete document |
-| DELETE | /api/documents/{document_id}/sessions/{session_id} | Delete chat session |
+| GET | `/` | API root |
+| GET | `/health` | Health check |
+| POST | `/api/documents/upload` | Upload a PDF |
+| GET | `/api/documents` | List documents |
+| POST | `/api/documents/{document_id}/extract` | Extract document text |
+| POST | `/api/documents/{document_id}/chunk` | Create chunks |
+| POST | `/api/documents/{document_id}/index` | Index chunks |
+| POST | `/api/documents/{document_id}/search` | Search document content |
+| POST | `/api/documents/{document_id}/chat` | Ask a question |
+| DELETE | `/api/documents/{document_id}` | Delete a document |
+| DELETE | `/api/documents/{document_id}/sessions/{session_id}` | Delete a chat session |
 
-## Running Tests
+For the exact request/response schemas, run the backend and open `/docs`.
 
-Run from the project root:
+## Run tests
 
-    .\.venv\Scripts\python.exe -m pytest .\tests -q
+From the project root:
 
-Compile-check:
+```powershell
+.\.venv\Scripts\python.exe -m pytest .\tests -q
+.\.venv\Scripts\python.exe -m compileall -q .\app
+```
 
-    .\.venv\Scripts\python.exe -m compileall -q .\app
+Frontend checks:
 
-## Current Verification
+```powershell
+Set-Location .\frontend
+npm run lint
+npm run build
+```
 
-The backend test suite passed 39 tests in the current development environment.
+### Latest recorded development checks
 
-Live RAG verification confirmed:
-- Correct retrieval of tools and libraries from a sample PDF.
-- An insufficient-information response when total professional experience is not explicitly established.
+The local development run recorded:
+- Backend: **39 tests passed**
+- Python compile check: passed
+- Frontend lint: 0 errors and 1 non-blocking React warning
+- Frontend production build: passed
+- Live RAG checks: retrieved skills/tools from a sample PDF and abstained when the document did not establish total professional experience.
 
-These results describe the current development checks and do not guarantee production reliability.
+These are recorded results from the development environment, not a claim that CI has run on every machine or that all possible questions are answered correctly.
 
-## Limitations
+## Design decisions
 
-- OCR for scanned PDFs is not implemented.
-- Small local models can still produce incorrect answers.
-- Prompt instructions and deterministic safeguards reduce certain hallucinations but cannot eliminate all errors.
-- Authentication and role-based access control are not implemented.
+- **Why RAG?** The model receives retrieved document passages rather than relying only on its pretrained knowledge.
+- **Why chunking?** Smaller overlapping passages make retrieval more focused while retaining nearby context.
+- **Why ChromaDB?** It provides a persistent local vector index without requiring a hosted database.
+- **Why Ollama?** It allows local inference without requiring a paid model API key.
+- **Why LangChain?** It provides reusable prompt and chat-model integration.
+- **Why LangGraph?** It makes the retrieve → generate/abstain control flow explicit.
+- **Why SQLite?** It provides lightweight local persistence for conversation history.
+
+## Limitations and security notes
+
+- Scanned/image-only PDF OCR is not implemented.
+- PDF text extraction quality depends on the source PDF; complex layouts and encoding issues may affect extracted text.
+- A small local model can produce inaccurate answers. Retrieval and abstention safeguards reduce some risks but do not eliminate hallucinations.
+- Authentication, authorization and role-based access control are not implemented.
 - Multi-tenant isolation is not implemented.
-- Production hardening has not been completed.
-- Local files and databases require appropriate machine-level security.
-- The current LangGraph workflow is retrieval-first RAG, not a fully autonomous tool-using agent.
+- Rate limiting and production hardening are not complete.
+- No production cloud deployment is included.
+- Local inference does not automatically make an application secure. Do not expose the API publicly without adding authentication, access controls, network protections and operational safeguards.
+- PostgreSQL/pgvector, OCR and autonomous tool-using agents are not implemented.
 
 ## Privacy
 
-The configured Ollama model runs locally. Documents, vector data and conversation records are stored locally. Local execution does not automatically guarantee security; API exposure and machine-level file permissions also matter.
+The configured Ollama model performs inference locally. Application documents, vector data and conversation records are stored on the machine running the application. This does not by itself guarantee privacy or security: protect the computer, local files, backups and any network-accessible API.
 
-## Project Purpose
+## Documentation
 
-This project demonstrates practical experience with document processing, vector retrieval, RAG, local LLM integration, API development and workflow orchestration.
+- [Architecture and data flow](docs/ARCHITECTURE.md)
+- [Interview preparation notes](docs/INTERVIEW_GUIDE.md)
+- [Known limitations and roadmap](docs/ROADMAP.md)
+
+## Project purpose
+
+This portfolio project demonstrates practical implementation of PDF ingestion, text chunking, vector retrieval, RAG, local LLM integration, REST API development, conditional workflow orchestration and automated testing.
