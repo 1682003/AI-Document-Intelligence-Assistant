@@ -206,3 +206,27 @@ footer { padding: 25px 0 5px; color: #6f7b92; font-size: 9px; letter-spacing: 1p
   opacity: .4;
   cursor: not-allowed;
 }
+
+/* Supabase authentication */
+.topbar-actions { display: flex; align-items: center; gap: 10px; }
+.signout-button, .auth-switch {
+  color: #c4b5fd; background: #211b39; border: 1px solid #51417e;
+  border-radius: 8px; padding: 8px 12px; cursor: pointer; font-size: 11px;
+}
+.auth-shell { min-height: 100vh; }
+.auth-card {
+  width: min(100%, 440px); margin: 70px auto; padding: 30px;
+  background: #121a2c; border: 1px solid #253047; border-radius: 16px;
+}
+.auth-card h2 { font-size: 30px; margin: 12px 0 8px; }
+.auth-card > p { color: #98a3b8; font-size: 13px; line-height: 1.6; }
+.auth-form { display: grid; gap: 16px; margin-top: 24px; }
+.auth-form label { display: grid; gap: 7px; color: #cbd5e1; font-size: 12px; }
+.auth-form input {
+  width: 100%; padding: 12px; color: #e9edf5; background: #0c1424;
+  border: 1px solid #35425c; border-radius: 8px;
+}
+.auth-form .primary-button { margin-top: 3px; }
+.auth-message { color: #fbbf24 !important; overflow-wrap: anywhere; }
+.auth-switch { width: 100%; margin-top: 8px; }
+.auth-footnote { font-size: 10px !important; margin-top: 20px; }
