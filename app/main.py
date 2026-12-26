@@ -440,9 +440,40 @@ def extract_document(document_id: str, user: dict = Depends(get_current_user)):
 @app.post("/api/documents/{document_id}/chunk")
 def chunk_document(document_id: str, user: dict = Depends(get_current_user)):
     document_id = validate_document_id(document_id)
-    require_document_owner(document_id, user['user_id'], user)
+    metadata = require_document_owner(document_id, user['user_id'], user)
 
     try:
+        if cloud_mode():
+            client = cloud_client(user)
+            content = client.download_pdf(metadata["storage_path"])
+            extracted = cloud_pdf_text(content)
+            chunks = split_text_into_chunks(extracted["extracted_text"])
+            embedding_client = GeminiEmbeddingClient()
+            for chunk in chunks:
+                chunk["embedding"] = embedding_client.embed(
+                    chunk["text"], task_type="RETRIEVAL_DOCUMENT"
+                )
+            client.replace_chunks(document_id, user["user_id"], chunks)
+            client.update_document(document_id, {
+                "status": "processing",
+                "total_pages": extracted["total_pages"],
+                "total_chunks": len(chunks),
+            })
+            return {
+                "message": "Cloud chunking and embedding completed",
+                "document_id": document_id,
+                "total_chunks": len(chunks),
+                "chunk_size": 1000,
+                "chunk_overlap": 120,
+                "total_characters": extracted["total_characters"],
+                "chunks_file": None,
+                "chunk_preview": [
+                    {key: value for key, value in chunk.items() if key != "embedding"}
+                    for chunk in chunks[:3]
+                ],
+                "status": "chunked",
+            }
+
         result = process_document_chunks(document_id)
 
         return {
