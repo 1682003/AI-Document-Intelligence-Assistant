@@ -4,9 +4,12 @@ import os
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, UploadFile
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
+
+from app.security import AuthenticationError, verify_supabase_access_token
 
 from app.services.document_service import extract_pdf_text
 from app.services.chunking_service import process_document_chunks
@@ -48,6 +51,32 @@ app.add_middleware(
     allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
     allow_headers=["Content-Type", "Authorization"],
 )
+
+bearer_scheme = HTTPBearer(auto_error=False)
+
+def get_current_user(credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme)) -> dict:
+    if credentials is None or credentials.scheme.lower() != "bearer":
+        raise HTTPException(status_code=401, detail="Authentication required", headers={"WWW-Authenticate": "Bearer"})
+    try:
+        return verify_supabase_access_token(credentials.credentials)
+    except AuthenticationError:
+        raise HTTPException(status_code=401, detail="Invalid or expired access token", headers={"WWW-Authenticate": "Bearer"})
+
+
+def require_document_owner(document_id: str, user_id: str) -> dict:
+    metadata_path = DOCUMENT_DIR / f"{document_id}.meta.json"
+    pdf_path = DOCUMENT_DIR / f"{document_id}.pdf"
+    if not pdf_path.is_file() or not metadata_path.is_file():
+        raise HTTPException(status_code=404, detail="Document not found")
+    try:
+        metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except (ValueError, OSError):
+        logger.exception("Document metadata could not be read")
+        raise HTTPException(status_code=500, detail="Document metadata is unavailable")
+    if metadata.get("user_id") != user_id:
+        raise HTTPException(status_code=404, detail="Document not found")
+    return metadata
+
 
 DOCUMENT_DIR = Path(os.getenv("APP_DOCUMENT_DIR", "documents"))
 MAX_FILE_SIZE = int(os.getenv("MAX_FILE_SIZE_MB", "10")) * 1024 * 1024
@@ -103,7 +132,7 @@ def health_check():
 
 
 @app.get("/api/documents")
-def list_documents():
+def list_documents(user: dict = Depends(get_current_user)):
     documents = []
 
     for pdf_path in DOCUMENT_DIR.glob("*.pdf"):
@@ -122,6 +151,8 @@ def list_documents():
                 metadata = json.loads(
                     metadata_path.read_text(encoding="utf-8")
                 )
+                if metadata.get("user_id") != user["user_id"]:
+                    continue
                 original_filename = metadata.get(
                     "original_filename", original_filename
                 )
@@ -154,7 +185,7 @@ def list_documents():
 
 
 @app.post("/api/documents/upload")
-async def upload_document(file: UploadFile = File(...)):
+async def upload_document(file: UploadFile = File(...), user: dict = Depends(get_current_user)):
     if not file.filename:
         raise HTTPException(status_code=400, detail="Filename is required")
 
@@ -188,6 +219,7 @@ async def upload_document(file: UploadFile = File(...)):
 
     metadata = {
         "document_id": document_id,
+        "user_id": user["user_id"],
         "original_filename": Path(file.filename).name,
         "uploaded_at": __import__("datetime").datetime.now(
             __import__("datetime").timezone.utc
@@ -211,8 +243,9 @@ async def upload_document(file: UploadFile = File(...)):
 
 
 @app.delete("/api/documents/{document_id}")
-def remove_document(document_id: str):
+def remove_document(document_id: str, user: dict = Depends(get_current_user)):
     document_id = validate_document_id(document_id)
+    require_document_owner(document_id, user['user_id'])
 
     pdf_path = DOCUMENT_DIR / f"{document_id}.pdf"
 
@@ -249,8 +282,9 @@ def remove_document(document_id: str):
 
 
 @app.post("/api/documents/{document_id}/extract")
-def extract_document(document_id: str):
+def extract_document(document_id: str, user: dict = Depends(get_current_user)):
     document_id = validate_document_id(document_id)
+    require_document_owner(document_id, user['user_id'])
 
     try:
         result = extract_pdf_text(document_id)
@@ -273,8 +307,9 @@ def extract_document(document_id: str):
 
 
 @app.post("/api/documents/{document_id}/chunk")
-def chunk_document(document_id: str):
+def chunk_document(document_id: str, user: dict = Depends(get_current_user)):
     document_id = validate_document_id(document_id)
+    require_document_owner(document_id, user['user_id'])
 
     try:
         result = process_document_chunks(document_id)
@@ -298,8 +333,9 @@ def chunk_document(document_id: str):
 
 
 @app.post("/api/documents/{document_id}/index")
-def index_document(document_id: str):
+def index_document(document_id: str, user: dict = Depends(get_current_user)):
     document_id = validate_document_id(document_id)
+    require_document_owner(document_id, user['user_id'])
 
     try:
         result = index_document_chunks(document_id)
@@ -329,8 +365,9 @@ def index_document(document_id: str):
 
 
 @app.post("/api/documents/{document_id}/search")
-def search_document(document_id: str, request: SearchRequest):
+def search_document(document_id: str, request: SearchRequest, user: dict = Depends(get_current_user)):
     document_id = validate_document_id(document_id)
+    require_document_owner(document_id, user['user_id'])
 
     try:
         return search_document_chunks(
@@ -350,8 +387,9 @@ def search_document(document_id: str, request: SearchRequest):
 
 
 @app.post("/api/documents/{document_id}/chat")
-def chat_with_document(document_id: str, request: ChatRequest):
+def chat_with_document(document_id: str, request: ChatRequest, user: dict = Depends(get_current_user)):
     document_id = validate_document_id(document_id)
+    require_document_owner(document_id, user['user_id'])
 
     session_id = request.session_id or str(uuid4())
     session_id = validate_session_id(session_id)
@@ -393,8 +431,9 @@ def chat_with_document(document_id: str, request: ChatRequest):
 
 
 @app.delete("/api/documents/{document_id}/sessions/{session_id}")
-def reset_conversation(document_id: str, session_id: str):
+def reset_conversation(document_id: str, session_id: str, user: dict = Depends(get_current_user)):
     document_id = validate_document_id(document_id)
+    require_document_owner(document_id, user['user_id'])
     session_id = validate_session_id(session_id)
 
     deleted = clear_history(session_id, document_id)
