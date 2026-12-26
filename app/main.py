@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 from pathlib import Path
 from uuid import UUID, uuid4
 
@@ -24,7 +25,7 @@ from app.services.conversation_service import (
 )
 
 
-logging.basicConfig(level=logging.INFO)
+logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO").upper())
 logger = logging.getLogger(__name__)
 
 app = FastAPI(
@@ -33,16 +34,23 @@ app = FastAPI(
     version="1.1.0"
 )
 
+_default_origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
+_allowed_origins = [
+    origin.strip()
+    for origin in os.getenv("CORS_ALLOWED_ORIGINS", ",".join(_default_origins)).split(",")
+    if origin.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=_allowed_origins,
     allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
-DOCUMENT_DIR = Path("documents")
-MAX_FILE_SIZE = 10 * 1024 * 1024
+DOCUMENT_DIR = Path(os.getenv("APP_DOCUMENT_DIR", "documents"))
+MAX_FILE_SIZE = int(os.getenv("MAX_FILE_SIZE_MB", "10")) * 1024 * 1024
 DOCUMENT_DIR.mkdir(parents=True, exist_ok=True)
 
 
@@ -164,7 +172,7 @@ async def upload_document(file: UploadFile = File(...)):
     if len(content) > MAX_FILE_SIZE:
         raise HTTPException(
             status_code=413,
-            detail="File is too large. Maximum allowed size is 10 MB"
+            detail=f"File is too large. Maximum allowed size is {MAX_FILE_SIZE // (1024 * 1024)} MB"
         )
 
     if not content.startswith(b"%PDF-"):
@@ -382,6 +390,7 @@ def chat_with_document(document_id: str, request: ChatRequest):
             status_code=500,
             detail="Document question answering failed. Check server logs."
         )
+
 
 @app.delete("/api/documents/{document_id}/sessions/{session_id}")
 def reset_conversation(document_id: str, session_id: str):
