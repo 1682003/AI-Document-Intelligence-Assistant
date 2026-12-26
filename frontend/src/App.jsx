@@ -5,6 +5,7 @@ const API = (import.meta.env.VITE_API_BASE_URL || "http://localhost:8000").repla
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL || "").replace(/\/+$/, "");
 const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
 const AUTH_STORAGE_KEY = "documind-auth-session";
+const CLOUD_MODE = (import.meta.env.VITE_DOCUMIND_MODE || "local").toLowerCase() === "supabase";
 
 function readStoredSession() {
   try {
@@ -393,7 +394,7 @@ export default function App() {
 
       setSources(result.sources || []);
       setStatus(
-        `Answered using ${result.retrieved_chunks} chunks. Model: ${result.model}`
+        `Answered using ${(result.retrieved_chunks || []).length} chunks. Model: ${result.model}`
       );
     } catch (error) {
       setMessages(previous => [
@@ -440,7 +441,7 @@ export default function App() {
             <p>AI Document Intelligence Assistant</p>
           </div>
         </div>
-        <div className="topbar-actions"><span className="local-badge">LOCAL AI</span><button className="signout-button" type="button" onClick={signOut}>Sign out</button></div>
+        <div className="topbar-actions"><span className="local-badge">{CLOUD_MODE ? "CLOUD AI" : "LOCAL AI"}</span><button className="signout-button" type="button" onClick={signOut}>Sign out</button></div>
       </header>
 
       <section className="hero">
@@ -588,7 +589,7 @@ export default function App() {
             <span className="step">03 — AI ASSISTANT</span>
             <h3>Ask your document</h3>
           </div>
-          <span className="local-badge">QWEN 2.5</span>
+          <span className="local-badge">{CLOUD_MODE ? "GEMINI" : "QWEN 2.5"}</span>
         </div>
 
         <div className="chat-actions">
@@ -661,7 +662,7 @@ export default function App() {
 
       <footer>
         <span>DOCUMIND · AI DOCUMENT INTELLIGENCE</span>
-        <span>FASTAPI · CHROMADB · SQLITE · OLLAMA</span>
+        <span>{CLOUD_MODE ? "FASTAPI · SUPABASE · PGVECTOR · GEMINI" : "FASTAPI · CHROMADB · SQLITE · OLLAMA"}</span>
       </footer>
     </main>
   );
