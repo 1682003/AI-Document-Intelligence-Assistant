@@ -1,8 +1,9 @@
-﻿from pathlib import Path
+import os
+from pathlib import Path
 from pypdf import PdfReader
 
 
-DOCUMENT_DIR = Path("documents")
+DOCUMENT_DIR = Path(os.getenv("APP_DOCUMENT_DIR", "documents"))
 
 
 def extract_pdf_text(document_id: str) -> dict:
