@@ -596,6 +596,18 @@ def chat_with_document(document_id: str, request: ChatRequest, user: dict = Depe
     question = request.query.strip()
 
     try:
+        if cloud_mode():
+            result = answer_cloud_document_question(
+                access_token=user["access_token"],
+                user_id=user["user_id"],
+                document_id=document_id,
+                session_id=session_id,
+                question=question,
+                top_k=request.top_k,
+            )
+            result["session_id"] = session_id
+            return result
+
         history = get_history(
             session_id=session_id,
             document_id=document_id
