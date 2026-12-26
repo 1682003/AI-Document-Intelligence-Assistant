@@ -1,4 +1,4 @@
-﻿fastapi
+fastapi
 uvicorn[standard]
 python-multipart
 pypdf
@@ -10,3 +10,4 @@ httpx
 langchain-core
 langchain-ollama
 langgraph
+PyJWT[crypto]>=2.10,<3
