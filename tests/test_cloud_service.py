@@ -132,3 +132,49 @@ def test_gemini_generation_rejects_empty_context(monkeypatch):
     client = GeminiGenerationClient(api_key="test-key")
     with pytest.raises(CloudServiceError, match="context"):
         client.generate("Question", "")
+
+
+def test_gemini_embed_many_batches_and_uses_api_key_header(monkeypatch):
+    from app.services.cloud_service import GeminiEmbeddingClient
+
+    client = GeminiEmbeddingClient(api_key="batch-secret")
+    captured = []
+
+    class Response:
+        status_code = 200
+        text = ""
+
+        def __init__(self, count):
+            self.count = count
+
+        def json(self):
+            return {"embeddings": [{"values": [0.2] * 768} for _ in range(self.count)]}
+
+    def fake_post(url, **kwargs):
+        captured.append(kwargs)
+        return Response(len(kwargs["json"]["requests"]))
+
+    monkeypatch.setattr("app.services.cloud_service.httpx.post", fake_post)
+    vectors = client.embed_many(["first", "second"])
+    assert len(vectors) == 2
+    assert all(len(vector) == 768 for vector in vectors)
+    assert captured[0]["headers"]["x-goog-api-key"] == "batch-secret"
+    assert "params" not in captured[0]
+
+
+def test_gemini_embed_many_rejects_mismatched_response(monkeypatch):
+    from app.services.cloud_service import GeminiEmbeddingClient
+
+    client = GeminiEmbeddingClient(api_key="test-key")
+
+    class Response:
+        status_code = 200
+        text = ""
+
+        @staticmethod
+        def json():
+            return {"embeddings": [{"values": [0.1] * 768}]}
+
+    monkeypatch.setattr("app.services.cloud_service.httpx.post", lambda *a, **k: Response())
+    with pytest.raises(CloudServiceError, match="count"):
+        client.embed_many(["one", "two"])
