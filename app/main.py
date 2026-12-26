@@ -449,10 +449,12 @@ def chunk_document(document_id: str, user: dict = Depends(get_current_user)):
             extracted = cloud_pdf_text(content)
             chunks = split_text_into_chunks(extracted["extracted_text"])
             embedding_client = GeminiEmbeddingClient()
-            for chunk in chunks:
-                chunk["embedding"] = embedding_client.embed(
-                    chunk["text"], task_type="RETRIEVAL_DOCUMENT"
-                )
+            vectors = embedding_client.embed_many(
+                [chunk["text"] for chunk in chunks],
+                task_type="RETRIEVAL_DOCUMENT",
+            )
+            for chunk, vector in zip(chunks, vectors):
+                chunk["embedding"] = vector
             client.replace_chunks(document_id, user["user_id"], chunks)
             client.update_document(document_id, {
                 "status": "processing",
