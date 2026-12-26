@@ -1,8 +1,10 @@
-﻿import sqlite3
+import os
+import sqlite3
 from pathlib import Path
-from typing import Optional
 
-DATABASE_PATH = Path("vector_store") / "conversations.sqlite3"
+DATABASE_PATH = Path(
+    os.getenv("CONVERSATION_DB_PATH", "vector_store/conversations.sqlite3")
+)
 
 
 def _connect():
