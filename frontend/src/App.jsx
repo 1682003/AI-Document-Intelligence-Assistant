@@ -1,9 +1,27 @@
 import { useEffect, useState } from "react";
 import "./App.css";
 
-const API = (import.meta.env.VITE_API_BASE_URL || "http://localhost:8000").replace(/\/$/, "");
+const API = (import.meta.env.VITE_API_BASE_URL || "http://localhost:8000").replace(/\\/$/, "");
+const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL || "").replace(/\\/$/, "");
+const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY || "";
+const AUTH_STORAGE_KEY = "documind-auth-session";
+
+function readStoredSession() {
+  try {
+    const raw = sessionStorage.getItem(AUTH_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
 
 export default function App() {
+  const [authSession, setAuthSession] = useState(() => readStoredSession());
+  const [authMode, setAuthMode] = useState("login");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authMessage, setAuthMessage] = useState("");
   const [documentId, setDocumentId] = useState("");
   const [sessionId, setSessionId] = useState("");
   const [documents, setDocuments] = useState([]);
@@ -15,8 +33,40 @@ export default function App() {
   const [sources, setSources] = useState([]);
   const [documentInfo, setDocumentInfo] = useState(null);
 
+  function saveAuthSession(session) {
+    setAuthSession(session);
+    if (session) sessionStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
+    else sessionStorage.removeItem(AUTH_STORAGE_KEY);
+  }
+
+  async function getAccessToken() {
+    if (!authSession?.access_token) throw new Error("Please sign in to continue.");
+    const expiresAt = Number(authSession.expires_at || 0);
+    if (expiresAt > Math.floor(Date.now() / 1000) + 60) return authSession.access_token;
+    if (!authSession.refresh_token || !SUPABASE_URL || !SUPABASE_ANON_KEY) {
+      saveAuthSession(null);
+      throw new Error("Your session expired. Please sign in again.");
+    }
+    const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY },
+      body: JSON.stringify({ refresh_token: authSession.refresh_token })
+    });
+    const refreshed = await response.json().catch(() => ({}));
+    if (!response.ok || !refreshed.access_token) {
+      saveAuthSession(null);
+      throw new Error("Your session expired. Please sign in again.");
+    }
+    const nextSession = { ...refreshed, expires_at: refreshed.expires_at || Math.floor(Date.now() / 1000) + (refreshed.expires_in || 3600) };
+    saveAuthSession(nextSession);
+    return nextSession.access_token;
+  }
+
   async function apiRequest(path, options = {}) {
-    const response = await fetch(`${API}${path}`, options);
+    const accessToken = await getAccessToken();
+    const headers = new Headers(options.headers || {});
+    headers.set("Authorization", `Bearer ${accessToken}`);
+    const response = await fetch(`${API}${path}`, { ...options, headers });
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
@@ -36,8 +86,68 @@ export default function App() {
   }
 
   useEffect(() => {
-    refreshDocuments();
-  }, []);
+    if (authSession) refreshDocuments();
+  }, [authSession?.access_token]);
+
+  async function submitAuth(event) {
+    event.preventDefault();
+    if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+      setAuthMessage("Supabase frontend configuration is missing. Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to frontend/.env.local, then restart Vite.");
+      return;
+    }
+    if (!authEmail.trim() || authPassword.length < 6) {
+      setAuthMessage("Enter a valid email and a password with at least 6 characters.");
+      return;
+    }
+    setAuthBusy(true);
+    setAuthMessage(authMode === "signup" ? "Creating your account..." : "Signing in...");
+    try {
+      const isSignup = authMode === "signup";
+      const response = await fetch(
+        isSignup ? `${SUPABASE_URL}/auth/v1/signup` : `${SUPABASE_URL}/auth/v1/token?grant_type=password`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY },
+          body: JSON.stringify({ email: authEmail.trim(), password: authPassword })
+        }
+      );
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(result.msg || result.message || result.error_description || result.error || "Authentication failed.");
+      if (!result.access_token) {
+        setAuthMessage("Account request received. Check your email for the confirmation link, then return here and sign in.");
+        setAuthMode("login");
+        return;
+      }
+      saveAuthSession({ ...result, expires_at: result.expires_at || Math.floor(Date.now() / 1000) + (result.expires_in || 3600) });
+      setAuthPassword("");
+      setAuthMessage("");
+      setStatus("Signed in. Your private document library is loading.");
+    } catch (error) {
+      setAuthMessage(error.message);
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function signOut() {
+    try {
+      if (authSession?.access_token && SUPABASE_URL && SUPABASE_ANON_KEY) {
+        await fetch(`${SUPABASE_URL}/auth/v1/logout`, {
+          method: "POST",
+          headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${authSession.access_token}` }
+        });
+      }
+    } finally {
+      saveAuthSession(null);
+      setDocuments([]);
+      setDocumentId("");
+      setSessionId("");
+      setDocumentInfo(null);
+      setMessages([]);
+      setSources([]);
+      setStatus("Sign in to access your private documents.");
+    }
+  }
 
   function selectDocument(doc) {
     setDocumentId(doc.document_id);
@@ -260,6 +370,30 @@ export default function App() {
     }
   }
 
+  if (!authSession) {
+    return (
+      <main className="app-shell auth-shell">
+        <header className="topbar">
+          <div className="brand"><div className="brand-icon">AI</div><div><h1>DocuMind</h1><p>AI Document Intelligence Assistant</p></div></div>
+          <span className="local-badge">SECURE ACCESS</span>
+        </header>
+        <section className="auth-card">
+          <span className="eyebrow">PRIVATE DOCUMENT WORKSPACE</span>
+          <h2>{authMode === "signup" ? "Create your account" : "Welcome back"}</h2>
+          <p>Your documents are isolated to your signed-in account.</p>
+          <form onSubmit={submitAuth} className="auth-form">
+            <label>Email address<input type="email" autoComplete="email" value={authEmail} onChange={event => setAuthEmail(event.target.value)} required /></label>
+            <label>Password<input type="password" autoComplete={authMode === "signup" ? "new-password" : "current-password"} minLength={6} value={authPassword} onChange={event => setAuthPassword(event.target.value)} required /></label>
+            <button className="primary-button" type="submit" disabled={authBusy}>{authBusy ? "Please wait..." : authMode === "signup" ? "Create account" : "Sign in"} <span>→</span></button>
+          </form>
+          {authMessage && <p className="auth-message" role="status">{authMessage}</p>}
+          <button className="auth-switch" type="button" onClick={() => { setAuthMode(authMode === "signup" ? "login" : "signup"); setAuthMessage(""); }}>{authMode === "signup" ? "Already registered? Sign in" : "New to DocuMind? Create an account"}</button>
+          <p className="auth-footnote">Authentication is provided by Supabase. Use a strong, unique password.</p>
+        </section>
+      </main>
+    );
+  }
+
   return (
     <main className="app-shell">
       <header className="topbar">
@@ -270,7 +404,7 @@ export default function App() {
             <p>AI Document Intelligence Assistant</p>
           </div>
         </div>
-        <span className="local-badge">LOCAL AI</span>
+        <div className="topbar-actions"><span className="local-badge">LOCAL AI</span><button className="signout-button" type="button" onClick={signOut}>Sign out</button></div>
       </header>
 
       <section className="hero">
