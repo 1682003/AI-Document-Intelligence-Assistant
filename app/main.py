@@ -19,19 +19,6 @@ from app.services.chunking_service import split_text_into_chunks
 from app.services.cloud_service import CloudServiceError, GeminiEmbeddingClient, SupabaseUserClient
 from app.services.cloud_rag_service import answer_cloud_document_question
 from app.services.chunking_service import process_document_chunks
-from app.services.vector_service import (
-    index_document_chunks,
-    search_document_chunks,
-    delete_document_chunks
-)
-from app.services.vector_service import is_document_indexed
-from app.services.langgraph_rag_service import answer_document_question
-from app.services.conversation_service import (
-    get_history,
-    save_turn,
-    clear_history,
-    delete_document_history
-)
 
 
 load_dotenv()
@@ -209,6 +196,8 @@ def list_documents(user: dict = Depends(get_current_user)):
             logger.exception("Cloud document listing failed")
             raise HTTPException(status_code=502, detail="Cloud document listing failed")
 
+    from app.services.vector_service import is_document_indexed
+
     documents = []
 
     for pdf_path in DOCUMENT_DIR.glob("*.pdf"):
@@ -366,6 +355,9 @@ def remove_document(document_id: str, user: dict = Depends(get_current_user)):
         raise HTTPException(status_code=404, detail="Document not found")
 
     try:
+        from app.services.vector_service import delete_document_chunks
+        from app.services.conversation_service import delete_document_history
+
         deleted_vectors = delete_document_chunks(document_id)
 
         deleted_files = []
@@ -518,6 +510,7 @@ def index_document(document_id: str, user: dict = Depends(get_current_user)):
                 "status": "indexed",
             }
 
+        from app.services.vector_service import index_document_chunks
         result = index_document_chunks(document_id)
 
         metadata_path = DOCUMENT_DIR / f"{document_id}.meta.json"
@@ -578,6 +571,7 @@ def search_document(document_id: str, request: SearchRequest, user: dict = Depen
                 } for match in matches],
             }
 
+        from app.services.vector_service import search_document_chunks
         return search_document_chunks(
             document_id=document_id,
             query=request.query,
@@ -618,6 +612,9 @@ def chat_with_document(document_id: str, request: ChatRequest, user: dict = Depe
             )
             result["session_id"] = session_id
             return result
+
+        from app.services.langgraph_rag_service import answer_document_question
+        from app.services.conversation_service import get_history, save_turn
 
         history = get_history(
             session_id=session_id,
@@ -672,6 +669,7 @@ def reset_conversation(document_id: str, session_id: str, user: dict = Depends(g
             logger.exception("Cloud conversation reset failed")
             raise HTTPException(status_code=502, detail="Cloud conversation reset failed")
 
+    from app.services.conversation_service import clear_history
     deleted = clear_history(session_id, document_id)
 
     return {
