@@ -142,23 +142,20 @@ def list_documents(user: dict = Depends(get_current_user)):
             continue
 
         metadata_path = DOCUMENT_DIR / f"{document_id}.meta.json"
+        if not metadata_path.is_file():
+            continue
 
-        original_filename = pdf_path.name
-        uploaded_at = None
+        try:
+            metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            logger.warning("Skipping document with unreadable metadata: %s", document_id)
+            continue
 
-        if metadata_path.exists():
-            try:
-                metadata = json.loads(
-                    metadata_path.read_text(encoding="utf-8")
-                )
-                if metadata.get("user_id") != user["user_id"]:
-                    continue
-                original_filename = metadata.get(
-                    "original_filename", original_filename
-                )
-                uploaded_at = metadata.get("uploaded_at")
-            except (ValueError, OSError):
-                pass
+        if metadata.get("user_id") != user["user_id"]:
+            continue
+
+        original_filename = metadata.get("original_filename", pdf_path.name)
+        uploaded_at = metadata.get("uploaded_at")
 
         text_path = DOCUMENT_DIR / f"{document_id}.txt"
         chunks_path = DOCUMENT_DIR / f"{document_id}_chunks.txt"
