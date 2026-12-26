@@ -86,8 +86,44 @@ export default function App() {
   }
 
   useEffect(() => {
-    if (authSession) refreshDocuments();
-  }, [authSession?.access_token]);
+    if (!authSession?.access_token) return undefined;
+
+    let cancelled = false;
+    async function loadDocuments() {
+      try {
+        let token = authSession.access_token;
+        const expiresAt = Number(authSession.expires_at || 0);
+        if (expiresAt <= Math.floor(Date.now() / 1000) + 60) {
+          if (!authSession.refresh_token) throw new Error("Your session expired. Please sign in again.");
+          const refreshResponse = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", apikey: SUPABASE_ANON_KEY },
+            body: JSON.stringify({ refresh_token: authSession.refresh_token })
+          });
+          const refreshed = await refreshResponse.json().catch(() => ({}));
+          if (!refreshResponse.ok || !refreshed.access_token) throw new Error("Your session expired. Please sign in again.");
+          const nextSession = {
+            ...refreshed,
+            expires_at: refreshed.expires_at || Math.floor(Date.now() / 1000) + (refreshed.expires_in || 3600)
+          };
+          token = nextSession.access_token;
+          if (!cancelled) saveAuthSession(nextSession);
+        }
+
+        const response = await fetch(`${API}/api/documents`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.detail || `Request failed: ${response.status}`);
+        if (!cancelled) setDocuments(result.documents || []);
+      } catch (error) {
+        if (!cancelled) setStatus(`Could not load documents: ${error.message}`);
+      }
+    }
+
+    void loadDocuments();
+    return () => { cancelled = true; };
+  }, [authSession]);
 
   async function submitAuth(event) {
     event.preventDefault();
