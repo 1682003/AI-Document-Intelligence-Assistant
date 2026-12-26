@@ -61,7 +61,11 @@ def get_current_user(credentials: HTTPAuthorizationCredentials | None = Depends(
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(status_code=401, detail="Authentication required", headers={"WWW-Authenticate": "Bearer"})
     try:
-        return verify_supabase_access_token(credentials.credentials)
+        user = verify_supabase_access_token(credentials.credentials)
+        # Keep the verified bearer token only in the request-scoped user object.
+        # Cloud data access uses this JWT so Supabase RLS remains authoritative.
+        user["access_token"] = credentials.credentials
+        return user
     except AuthenticationError:
         raise HTTPException(status_code=401, detail="Invalid or expired access token", headers={"WWW-Authenticate": "Bearer"})
 
