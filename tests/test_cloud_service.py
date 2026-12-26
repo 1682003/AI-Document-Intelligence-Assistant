@@ -50,3 +50,37 @@ def test_gemini_embedding_rejects_wrong_dimensions(monkeypatch):
     monkeypatch.setattr("app.services.cloud_service.httpx.post", lambda *a, **k: response)
     with pytest.raises(CloudServiceError, match="768"):
         client.embed("test document")
+
+def test_vector_literal_serializes_pgvector_input():
+    from app.services.cloud_service import _vector_literal
+
+    literal = _vector_literal([0.25] * 768)
+    assert literal.startswith("[0.25,0.25,")
+    assert literal.endswith("]")
+    assert literal.count(",") == 767
+
+
+def test_supabase_request_sends_user_scoped_headers(monkeypatch):
+    monkeypatch.setenv("SUPABASE_URL", "https://example.supabase.co")
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test")
+    client = SupabaseUserClient("user-jwt")
+    captured = {}
+
+    class Response:
+        status_code = 200
+        content = b"[]"
+        headers = {"content-type": "application/json"}
+
+        @staticmethod
+        def json():
+            return []
+
+    def fake_request(method, url, **kwargs):
+        captured.update(method=method, url=url, headers=kwargs["headers"])
+        return Response()
+
+    monkeypatch.setattr("app.services.cloud_service.httpx.request", fake_request)
+    assert client.list_documents() == []
+    assert captured["url"].endswith("/rest/v1/documents?select=id,original_filename,file_size_bytes,status,total_pages,total_chunks,created_at&order=created_at.desc")
+    assert captured["headers"]["Authorization"] == "Bearer user-jwt"
+    assert captured["headers"]["apikey"] == "sb_publishable_test"
