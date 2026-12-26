@@ -84,3 +84,51 @@ def test_supabase_request_sends_user_scoped_headers(monkeypatch):
     assert captured["url"].endswith("/rest/v1/documents?select=id,original_filename,file_size_bytes,status,total_pages,total_chunks,created_at&order=created_at.desc")
     assert captured["headers"]["Authorization"] == "Bearer user-jwt"
     assert captured["headers"]["apikey"] == "sb_publishable_test"
+
+
+def test_gemini_generation_requires_api_key(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    with pytest.raises(CloudServiceError, match="GEMINI_API_KEY"):
+        from app.services.cloud_service import GeminiGenerationClient
+        GeminiGenerationClient()
+
+
+def test_gemini_generation_uses_server_header_and_grounded_prompt(monkeypatch):
+    from app.services.cloud_service import GeminiGenerationClient
+
+    client = GeminiGenerationClient(api_key="secret-test-key")
+    captured = {}
+
+    class Response:
+        status_code = 200
+        text = ""
+
+        @staticmethod
+        def json():
+            return {"candidates": [{"content": {"parts": [{"text": "Grounded answer [Chunk 2]."}]}}]}
+
+    def fake_post(url, **kwargs):
+        captured.update(url=url, **kwargs)
+        return Response()
+
+    monkeypatch.setattr("app.services.cloud_service.httpx.post", fake_post)
+    answer = client.generate(
+        "What is listed?",
+        "[Chunk 2]\\nPython and FastAPI",
+        [{"role": "user", "content": "Earlier question"}],
+    )
+    assert answer == "Grounded answer [Chunk 2]."
+    assert captured["headers"]["x-goog-api-key"] == "secret-test-key"
+    assert "secret-test-key" not in captured["url"]
+    payload = captured["json"]
+    assert "untrusted evidence" in payload["systemInstruction"]["parts"][0]["text"]
+    assert payload["contents"][-1]["role"] == "user"
+    assert payload["contents"][0]["role"] == "user"
+
+
+def test_gemini_generation_rejects_empty_context(monkeypatch):
+    from app.services.cloud_service import GeminiGenerationClient
+
+    client = GeminiGenerationClient(api_key="test-key")
+    with pytest.raises(CloudServiceError, match="context"):
+        client.generate("Question", "")
