@@ -2,9 +2,9 @@
 
 ## Current status
 
-The repository now includes a configurable backend Docker image and environment-driven service URLs and data paths. **The application is not yet publicly deployed and is not safe to expose as a multi-user public service.**
+The repository now includes a configurable backend Docker image and environment-driven service URLs and data paths. **The application is not yet publicly deployed. Cloud mode is implemented in the API, but a real-provider end-to-end verification and production security review remain required before public exposure.**
 
-Supabase signup/login and JWT verification are implemented. All `/api/documents` routes require a verified bearer token, and local document operations check the authenticated owner. Supabase migrations also define owner-scoped RLS policies and a private Storage bucket. However, the running API still stores PDFs, vectors and conversations locally; cloud persistence is not wired in. Do not treat this as production-ready or deploy it publicly yet.
+Supabase signup/login and JWT verification are implemented. All `/api/documents` routes require a verified bearer token, and local document operations check the authenticated owner. Supabase migrations also define owner-scoped RLS policies and a private Storage bucket. The API now supports `DOCUMIND_DATA_BACKEND=local|supabase`. Supabase mode routes PDF storage, document metadata, chunks, conversations, embeddings and retrieval through Supabase/Gemini. Local mode remains the default. The cloud path has mocked automated tests, but has not yet been validated against the live Supabase project and Gemini key. Do not deploy publicly until that live verification and remaining security controls are complete.
 
 ## Configuration
 
@@ -19,7 +19,12 @@ Copy `.env.example` to `.env` for local development and adjust values for the en
 - `OLLAMA_MODEL`: model name available on that endpoint.
 - `MAX_FILE_SIZE_MB`: upload limit in MiB.
 - `LOG_LEVEL`: backend log level.
-- `SUPABASE_URL`: project URL used by the backend JWT verifier.
+- `SUPABASE_URL`: project URL used by the backend JWT verifier and cloud data client.
+- `SUPABASE_PUBLISHABLE_KEY`: Supabase publishable/anon key used with the user's JWT (never service_role).
+- `GEMINI_API_KEY`: server-side Gemini API key for embeddings and answer generation.
+- `GEMINI_EMBEDDING_MODEL`: embedding model; expected to return 768 dimensions.
+- `GEMINI_GENERATION_MODEL`: cloud answer-generation model.
+- `DOCUMIND_DATA_BACKEND`: `local` (default) or `supabase`.
 
 The Docker image stores all user data under `/app/data`. Mount a durable volume at that exact path. If the service filesystem is ephemeral, uploaded files, vectors and chat history can be lost on restart or redeploy.
 
@@ -61,13 +66,11 @@ Implemented: Supabase email/password authentication in the frontend; FastAPI bea
 
 Still required before public deployment:
 
-1. Wire PDF uploads/downloads/deletes to the private Supabase Storage bucket.
-2. Persist document metadata, chunks, embeddings, sessions and messages in Supabase PostgreSQL; enforce ownership on every query.
-3. Implement and test a cloud embedding provider and call the pgvector RPC from the application.
-4. Replace browser-managed access tokens with a reviewed session strategy and address XSS/session risks.
-5. Add rate limits, abuse protection, HTTPS, restrictive production CORS and secure backend secrets.
-6. Configure durable hosting, monitoring, backups and tested restore.
-7. Complete end-to-end tests against the actual Supabase and hosting services.
+1. Run the cloud-mode workflow against the actual Supabase project and Gemini API, including two-user isolation tests.
+2. Replace browser-managed access tokens with a reviewed session strategy and address XSS/session risks.
+3. Add rate limits, abuse protection, HTTPS, restrictive production CORS and secure backend secrets.
+4. Configure hosting, monitoring, backups and tested restore.
+5. Add operational safeguards for Gemini quota exhaustion, transient provider errors and large PDF processing.
 
 A UUID document ID is not an authorization mechanism. CORS is also not authentication; it does not stop direct API requests from scripts or other servers.
 
@@ -87,7 +90,8 @@ The user has provisioned a Supabase project and applied migrations 001 and 002. 
 - [ ] CORS permits only the deployed frontend origin(s).
 - [x] Supabase JWT authentication is implemented for document API routes.
 - [x] Local document owner checks are implemented.
-- [ ] Cloud document, vector and conversation access is wired to Supabase and tested with multiple users.
+- [x] Cloud document, vector and conversation API paths are implemented.
+- [ ] Cloud document, vector and conversation access is verified against the live Supabase project with multiple users.
 - [ ] Backend health endpoint returns healthy.
 - [ ] Model endpoint is reachable from the backend.
 - [ ] Upload, extraction, chunking, indexing and chat work end to end.
