@@ -148,3 +148,14 @@ create policy "Users delete their own PDF objects"
         bucket_id = 'documents'
         and (storage.foldername(name))[1] = auth.uid()::text
     );
+
+-- Supabase API roles need SQL privileges in addition to the RLS policies above.
+-- RLS continues to restrict every row to the authenticated user's own data.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete
+    on table public.documents,
+              public.document_chunks,
+              public.conversation_sessions,
+              public.conversation_messages
+    to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
