@@ -9,10 +9,11 @@ This document separates current implementation from possible future improvements
 - A small local language model can still produce inaccurate or incomplete answers.
 - Retrieval can miss relevant content or return weakly related chunks.
 - Prompt constraints and deterministic checks reduce selected errors but cannot eliminate hallucinations.
-- Authentication, authorization and role-based access control are not implemented.
-- Multi-tenant isolation and rate limiting are not implemented.
+- Supabase JWT authentication protects the document API; local document ownership checks are implemented.
+- Supabase schema migrations provide owner-scoped RLS, a private Storage bucket and a pgvector search RPC. The API is not yet wired to use those cloud resources.
+- Rate limiting, production session hardening and operational controls are not implemented.
 - Production deployment, monitoring, backups and hardening are not included.
-- The current storage uses ChromaDB and SQLite, not PostgreSQL/pgvector.
+- The active application pipeline still uses ChromaDB and SQLite. Supabase PostgreSQL/pgvector schema is provisioned, but cloud persistence/retrieval integration remains future work.
 - The current LangGraph flow is conditional RAG, not an autonomous tool-using agent.
 
 ## Suggested next steps
@@ -29,8 +30,8 @@ This document separates current implementation from possible future improvements
 - Add configurable chunking and retrieval settings.
 
 ### Security and operations
-- Add authentication and authorization before multi-user use.
-- Enforce per-user document access and tenant isolation.
+- Complete the Supabase Storage/PostgreSQL integration and verify per-user isolation end to end.
+- Review browser token/session handling and add rate limiting, monitoring, backups and production hardening.
 - Add request size/rate limits and safe file handling.
 - Add structured logging, monitoring, backups and deployment configuration.
 
