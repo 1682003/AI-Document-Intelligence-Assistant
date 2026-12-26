@@ -4,7 +4,7 @@ This guide describes the implementation that exists in this repository. Keep exp
 
 ## 60-second project explanation
 
-"I built a local AI Document Intelligence Assistant. Users upload PDFs through a React interface backed by FastAPI. The backend extracts text with pypdf, splits it into overlapping chunks, and stores searchable representations in ChromaDB. When a user asks a question, the retrieval service finds relevant chunks. A LangGraph conditional workflow sends retrieved context to a LangChain-integrated Qwen model running locally through Ollama, or returns an insufficient-context response when retrieval finds nothing useful. Chat turns are persisted in SQLite. I also added automated backend tests and frontend lint/build checks."
+"I built a local AI Document Intelligence Assistant. Users upload PDFs through a React interface backed by FastAPI. The backend extracts text with pypdf, splits it into overlapping chunks, and stores searchable representations in ChromaDB. When a user asks a question, the retrieval service finds relevant chunks. A LangGraph conditional workflow sends retrieved context to a LangChain-integrated Qwen model running locally through Ollama, or returns an insufficient-context response when retrieval finds nothing useful. Chat turns are persisted in SQLite. I added Supabase email/password authentication, FastAPI JWT verification, local document ownership checks, Supabase RLS/pgvector migrations, automated backend tests and frontend lint/build checks. The current PDF/vector/chat pipeline still runs on local storage; cloud persistence is a next step."
 
 ## Explain the RAG pipeline
 
@@ -45,6 +45,10 @@ LangChain supplies reusable prompt and chat-model integration. It does not autom
 
 LangGraph represents the question-answering process as nodes and conditional transitions. The current workflow retrieves first, then routes to answer generation when context exists or to an insufficient-context response otherwise.
 
+### What security work has been implemented?
+
+The frontend supports Supabase email/password signup and login. FastAPI verifies Supabase JWTs using the project's JWKS endpoint, and all document API routes require a bearer token. Local document operations check the owner ID stored in document metadata. Supabase migrations define owner-scoped RLS policies, a private PDF bucket and a pgvector similarity-search RPC. Important limitation: the running document pipeline still uses local files, ChromaDB and SQLite; it is not yet using Supabase Storage/PostgreSQL for actual document data.
+
 ### Is this an Agentic AI project?
 
 Not in its current form. It is a retrieval-first conditional RAG workflow. It does not demonstrate autonomous tool selection or a multi-agent system.
@@ -66,10 +70,9 @@ The application supplies retrieved context, instructs the model to stay within t
 - No OCR for scanned PDFs.
 - PDF layout/encoding can affect extraction.
 - Small local model may answer incorrectly.
-- No authentication or role-based access control.
-- No tenant isolation or rate limiting.
+- Supabase JWT authentication and local document ownership checks are implemented; production session hardening and rate limiting remain.
+- Supabase RLS/pgvector schema is provisioned, but cloud document persistence and retrieval are not wired into the API.
 - No production deployment or hardening.
-- No PostgreSQL/pgvector implementation.
 
 ## Be ready to discuss trade-offs
 
@@ -83,10 +86,12 @@ The application supplies retrieved context, instructs the model to stay within t
 
 ## Honest resume wording
 
-**AI Document Intelligence Assistant | Python, FastAPI, React, ChromaDB, LangChain, LangGraph, Ollama**
-- Built a local PDF question-answering application using a retrieval-augmented generation pipeline with ChromaDB and a locally hosted Qwen model.
-- Implemented PDF text extraction, overlapping chunking, semantic retrieval and source-grounded responses through FastAPI services.
-- Orchestrated retrieval and conditional answer/abstention paths with LangGraph; persisted conversation history using SQLite.
-- Added backend automated tests and validated frontend linting and production builds.
+**AI Document Intelligence Assistant | Python, FastAPI, React, Supabase, PostgreSQL/pgvector, ChromaDB, LangChain, LangGraph, Ollama**
+- Built a PDF question-answering application using FastAPI, React, ChromaDB, LangChain, LangGraph and a locally hosted Qwen model; implemented PDF extraction, overlapping chunking, hybrid retrieval and context-aware answer/abstention.
+- Integrated Supabase email/password authentication with FastAPI JWT verification using JWKS; protected document endpoints and enforced local document-owner checks.
+- Designed and applied PostgreSQL schema migrations with row-level security, a private Supabase Storage bucket, 768-dimensional pgvector embeddings and a cosine-similarity search RPC.
+- Added automated backend security/API tests and GitHub Actions CI for backend tests, frontend lint/build and Docker image build.
+
+**Be precise in interviews:** Supabase auth and database schema/search RPC are implemented, but the active PDF/vector/chat pipeline still uses local files, ChromaDB and SQLite. Do not claim cloud file storage or cloud RAG is complete yet.
 
 Only use these bullets if you can explain each part and the corresponding code during an interview.
