@@ -1,9 +1,49 @@
-﻿from fastapi.testclient import TestClient
+from fastapi.testclient import TestClient
 
 import app.main as main
 
 
 client = TestClient(main.app)
+
+
+def setup_module():
+    main.app.dependency_overrides[main.get_current_user] = lambda: {
+        "user_id": "11111111-1111-4111-8111-111111111111",
+        "claims": {"role": "authenticated"},
+    }
+
+
+def teardown_module():
+    main.app.dependency_overrides.clear()
+
+
+def test_document_api_rejects_missing_authentication():
+    main.app.dependency_overrides.clear()
+    response = client.get("/api/documents")
+    assert response.status_code == 401
+    main.app.dependency_overrides[main.get_current_user] = lambda: {
+        "user_id": "11111111-1111-4111-8111-111111111111",
+        "claims": {"role": "authenticated"},
+    }
+
+
+def test_document_owner_check_hides_other_users_documents(tmp_path, monkeypatch):
+    import json
+    from fastapi import HTTPException
+
+    monkeypatch.setattr(main, "DOCUMENT_DIR", tmp_path)
+    doc_id = "22222222-2222-4222-8222-222222222222"
+    (tmp_path / f"{doc_id}.pdf").write_bytes(b"%PDF-test")
+    (tmp_path / f"{doc_id}.meta.json").write_text(
+        json.dumps({"user_id": "33333333-3333-4333-8333-333333333333"}),
+        encoding="utf-8",
+    )
+    try:
+        main.require_document_owner(doc_id, "11111111-1111-4111-8111-111111111111")
+        assert False, "Another user's document must not be accessible"
+    except HTTPException as exc:
+        assert exc.status_code == 404
+
 
 
 def test_home_endpoint():
